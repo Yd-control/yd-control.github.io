@@ -5,6 +5,7 @@ import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES } from './schema.js';
 import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval } from './calc.js';
 import { VIEWS } from './views.js';
 import { MARK } from './mark.js';
+import { initFx, soundOn, setSound, sound } from './fx.js';
 import { myEvalCard, animateCounters, canSeeEval } from './eval.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -150,6 +151,7 @@ function shell() {
     <a class="brand" href="#/home">${letterhead()}</a>
     <div class="top-meta"><div class="clock" id="clock"></div><span class="yr">العام الدراسي ${SCHOOL.year}</span></div>
     <div class="top-actions">
+      <button class="btn ghost sm" id="sndBtn"></button>
       <button class="btn ghost sm" id="themeBtn"></button>
       <button class="btn ghost sm user-btn" id="userBtn">${ic('users')}<span class="hide-sm">${esc(S.me.name)}</span></button>
     </div>
@@ -160,6 +162,8 @@ function shell() {
   </div>
   <div class="scrim" id="scrim"></div>`;
   $('#themeBtn').onclick = toggleTheme; renderThemeBtn();
+  const rs = () => { $('#sndBtn').innerHTML = ic(soundOn() ? 'volOn' : 'volOff') + `<span class="hide-sm">${soundOn() ? 'النغمات' : 'بلا نغمات'}</span>`; $('#sndBtn').title = soundOn() ? 'إيقاف نغمات النقر' : 'تشغيل نغمات النقر'; };
+  $('#sndBtn').onclick = () => { setSound(!soundOn()); rs(); if (soundOn()) sound('ok'); }; rs();
   $('#menuBtn').onclick = () => document.body.classList.toggle('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
   $('#userBtn').onclick = userMenu;
@@ -285,4 +289,5 @@ function kpiBar(kc) {
 
 // إعادة العرض عند اكتمال التحميل
 on(() => { if (S.ready && $('#main') && !$('#main').dataset.view) route(); });
+initFx();
 boot();
