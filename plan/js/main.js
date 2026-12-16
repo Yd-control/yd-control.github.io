@@ -1,14 +1,14 @@
 // الإقلاع، الدخول، الهيكل، الموجّه، لوحة القيادة
-import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=16';
-import { trackBackend } from './core.js?v=16';
-import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=16';
-import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=16';
-import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=16';
-import { firstOpen } from './build.js?v=16';
-import { VIEWS } from './views.js?v=16';
-import { MARK } from './mark.js?v=16';
-import { initFx, soundOn, setSound, sound } from './fx.js?v=16';
-import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=16';
+import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=17';
+import { trackBackend } from './core.js?v=17';
+import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=17';
+import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=17';
+import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=17';
+import { firstOpen } from './build.js?v=17';
+import { VIEWS } from './views.js?v=17';
+import { MARK } from './mark.js?v=17';
+import { initFx, soundOn, setSound, sound } from './fx.js?v=17';
+import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=17';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -333,5 +333,16 @@ function kpiBar(kc) {
 
 // إعادة العرض عند اكتمال التحميل
 on(() => { if (S.ready && $('#main') && !$('#main').dataset.view) route(); });
+// التحديث التلقائي: إذا رُفعت نسخة أحدث، يُعاد تحميل التطبيق بها مرة واحدة متجاوزاً ذاكرة التخزين المؤقت
+export const APP_VERSION = '17';
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const { v } = await r.json(); if (!v || v === APP_VERSION) return;
+    const key = 'kp_upd_' + v; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1');
+    const u = new URL(location.href); u.searchParams.set('v', v); location.replace(u.toString());
+  } catch {}
+}
+checkUpdate(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 initFx();
 boot();
