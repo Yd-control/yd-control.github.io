@@ -1,7 +1,7 @@
 // المساعد الذكي: اتصال مباشر بـ Claude (عند إعداد المفتاح) أو النسخ إلى Claude — يقترح ولا يعتمد شيئاً تلقائياً
-import { S, col, byId, setting, esc, nl2br, ic, toast, modal, chip, sortBy, save, editEntity, canEdit, can, entTitle, refLabel, nowISO, audit, nextCode, isP } from './core.js?v=14';
-import { ENT, SWOT_T, SCHOOL, stageByNo } from './schema.js?v=14';
-import { reviewIssues, kpiEval } from './calc.js?v=14';
+import { S, col, byId, setting, esc, nl2br, ic, toast, modal, chip, sortBy, save, editEntity, canEdit, can, entTitle, refLabel, nowISO, audit, nextCode, isP } from './core.js?v=15';
+import { ENT, SWOT_T, SCHOOL, stageByNo } from './schema.js?v=15';
+import { reviewIssues, kpiEval } from './calc.js?v=15';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 const TASKS = {

@@ -1,9 +1,9 @@
 // معالج بناء الخطة التشغيلية — عدد المراحل وترتيبها وعناوينها من STAGES في schema.js فقط
-import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm, waitSaves } from './core.js?v=14';
-import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js?v=14';
-import { stageState, stageLock, buildProgress, derivedPlanStatus, reviewIssues, kpiEval, overallProgress } from './calc.js?v=14';
-import { renderCalendar } from './calendar.js?v=14';
-import { openAssistant } from './assistant.js?v=14';
+import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm, waitSaves } from './core.js?v=15';
+import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js?v=15';
+import { stageState, stageLock, buildProgress, derivedPlanStatus, reviewIssues, kpiEval, overallProgress } from './calc.js?v=15';
+import { renderCalendar } from './calendar.js?v=15';
+import { openAssistant } from './assistant.js?v=15';
 
 const flushers = new Set(); // حفظ مؤجل (مثل نموذج تعريف المدرسة) يُنفَّذ قبل مغادرة المرحلة
 const canBuild = () => (can('editPlan') && !['review', 'approved'].includes(planStatus())) || isP();
@@ -19,7 +19,7 @@ export function buildView(main, r) {
     <div class="stepper-wrap">
       <ol class="stepper" id="stepper">${STAGES.map((s) => stepItem(s, n)).join('')}</ol>
       ${n ? `<div class="stage-cur"><span class="num">${n}</span><b>${esc(stageByNo(n).t)}</b><small>المرحلة ${n} من ${STAGE_COUNT}</small></div>` : ''}
-      <div class="step-legend"><span><i class="lg on"></i>الحالية</span><span><i class="lg done">${ic('check')}</i>مكتملة</span><span><i class="lg partial">!</i>تحتاج استكمال</span><span><i class="lg empty"></i>لم تبدأ</span><span><i class="lg lock">${ic('lock')}</i>مقفلة</span></div>
+      <div class="step-legend"><span><i class="lgd on"></i>الحالية</span><span><i class="lgd done">${ic('check')}</i>مكتملة</span><span><i class="lgd partial">!</i>تحتاج استكمال</span><span><i class="lgd empty"></i>لم تبدأ</span><span><i class="lgd lock">${ic('lock')}</i>مقفلة</span></div>
     </div>
     <div class="stage" id="stage"></div>
   </div>`;

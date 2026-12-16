@@ -1,8 +1,8 @@
 // المستخدمون والصلاحيات، سجل التدقيق، الإعدادات والنسخ الاحتياطي والإصدارات والمحذوفات والتكامل
-import { S, col, byId, setting, esc, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, can, isP, roleName, fmtDT, fmtDate, nowISO, audit, people, deliver, safeName, ALL_COLS, entTitle } from './core.js?v=14';
-import { ROLES, PERMS, ROLE_PERMS, PLAN_COLS, PLAN_STATUS, SCHOOL } from './schema.js?v=14';
-import { PIN_RE, USER_RE } from './db.js?v=14';
-import { DEFAULT_MODEL } from './assistant.js?v=14';
+import { S, col, byId, setting, esc, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, can, isP, roleName, fmtDT, fmtDate, nowISO, audit, people, deliver, safeName, ALL_COLS, entTitle } from './core.js?v=15';
+import { ROLES, PERMS, ROLE_PERMS, PLAN_COLS, PLAN_STATUS, SCHOOL } from './schema.js?v=15';
+import { PIN_RE, USER_RE } from './db.js?v=15';
+import { DEFAULT_MODEL } from './assistant.js?v=15';
 
 const head = (t, icon, sub, extra = '') => `<section class="hero slim"><div><h1>${ic(icon)} ${t}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="hero-act">${extra}</div></section>`;
 const genPin = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; const r = crypto.getRandomValues(new Uint8Array(5)); for (const x of r) s += a[x % a.length]; return s; };
