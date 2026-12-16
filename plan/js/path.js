@@ -1,9 +1,9 @@
 // مسار المعلم: معايير التقييم ومستوياتها (0–5)، طلبات الترقية، الاستيراد من Excel
-import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, empty, chip, sortBy, save, remove, editEntity, can, isP, people, roleName, todayStr, fmtShort, fmtDT, fmtNum, nowISO, audit, deliver, safeName, uid } from './core.js?v=15';
-import { uploadEvidence, evidenceList, wireEvidence } from './exec.js?v=15';
-import { gauge, animateCounters, bandOf } from './eval.js?v=15';
-import { PIN_RE } from './db.js?v=15';
-import { SCHOOL } from './schema.js?v=15';
+import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, empty, chip, sortBy, save, remove, editEntity, can, isP, people, roleName, todayStr, fmtShort, fmtDT, fmtNum, nowISO, audit, deliver, safeName, uid } from './core.js?v=16';
+import { uploadEvidence, evidenceList, wireEvidence } from './exec.js?v=16';
+import { gauge, animateCounters, bandOf } from './eval.js?v=16';
+import { PIN_RE } from './db.js?v=16';
+import { SCHOOL } from './schema.js?v=16';
 
 /* ---------- أدوات المعايير ---------- */
 export const critFor = (pid) => sortBy(col('criteria')).filter((c) => c.appliesAll !== false || (c.teachers || []).includes(pid));

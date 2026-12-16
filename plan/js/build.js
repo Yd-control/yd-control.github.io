@@ -1,9 +1,9 @@
 // معالج بناء الخطة التشغيلية — عدد المراحل وترتيبها وعناوينها من STAGES في schema.js فقط
-import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm, waitSaves } from './core.js?v=15';
-import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js?v=15';
-import { stageState, stageLock, buildProgress, derivedPlanStatus, reviewIssues, kpiEval, overallProgress } from './calc.js?v=15';
-import { renderCalendar } from './calendar.js?v=15';
-import { openAssistant } from './assistant.js?v=15';
+import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm, waitSaves } from './core.js?v=16';
+import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js?v=16';
+import { stageState, stageLock, buildProgress, derivedPlanStatus, reviewIssues, kpiEval, overallProgress } from './calc.js?v=16';
+import { renderCalendar } from './calendar.js?v=16';
+import { openAssistant } from './assistant.js?v=16';
 
 const flushers = new Set(); // حفظ مؤجل (مثل نموذج تعريف المدرسة) يُنفَّذ قبل مغادرة المرحلة
 const canBuild = () => (can('editPlan') && !['review', 'approved'].includes(planStatus())) || isP();
@@ -169,6 +169,7 @@ function wireAdds(root) { root.querySelectorAll('[data-add]').forEach((b) => (b.
 
 /* ---------- المرحلة 1 ---------- */
 const GRADES = ['الصف الأول', 'الصف الثاني', 'الصف الثالث', 'الصف الرابع', 'الصف الخامس', 'الصف السادس', 'الصف السابع', 'الصف الثامن', 'الصف التاسع', 'الصف العاشر', 'الصف الحادي عشر', 'الصف الثاني عشر'];
+const RESOURCES = ['مختبرات علوم', 'مختبر حاسوب', 'مركز مصادر التعلم', 'قاعات متعددة الاستخدام', 'ملاعب وصالة رياضية', 'مسرح', 'عيادة مدرسية', 'سبورات تفاعلية', 'أجهزة حاسوب محمولة للطلبة', 'شبكة إنترنت لاسلكية', 'منصة تعلم إلكترونية', 'مقصف', 'حافلات مدرسية', 'غرفة أصحاب الهمم'];
 const SCHOOL_FIELDS = [
   { k: 'name', l: 'اسم المدرسة', type: 'combo', opts: [SCHOOL.school], req: true, wide: true }, { k: 'country', l: 'الدولة', type: 'combo', opts: [SCHOOL.country] }, { k: 'ministry', l: 'الوزارة', type: 'combo', opts: [SCHOOL.ministry] },
   { k: 'zone', l: 'النطاق', type: 'combo', opts: [SCHOOL.zone], req: true }, { k: 'principal', l: 'مدير المدرسة', type: 'combo', opts: [SCHOOL.principal], req: true },
@@ -179,16 +180,16 @@ const SCHOOL_FIELDS = [
   { k: 'teachers', l: 'عدد المعلمين', type: 'number' }, { k: 'staff', l: 'عدد الإداريين والفنيين', type: 'number' },
   { k: 'leadership', l: 'القيادة المدرسية (المنصب — الاسم، سطر لكل منصب)', type: 'textarea', req: true, ph: 'مدير المدرسة — راشد عبدالله الخوري\nنائب المدير — …' },
   { k: 'vision', l: 'رؤية المدرسة', type: 'textarea' }, { k: 'mission', l: 'رسالة المدرسة', type: 'textarea' }, { k: 'values', l: 'القيم', type: 'textarea' },
-  { k: 'resources', l: 'الموارد المتاحة في المدرسة', type: 'fixed', value: 'مختبرات علوم، مختبر حاسوب، مركز مصادر التعلم، قاعات متعددة الاستخدام، ملاعب وصالة رياضية، مسرح، عيادة مدرسية، سبورات تفاعلية، أجهزة حاسوب محمولة للطلبة، شبكة إنترنت لاسلكية، منصة تعلم إلكترونية، مقصف، حافلات مدرسية، غرفة أصحاب الهمم' },
+  { k: 'resources', l: 'الموارد المتاحة في المدرسة', type: 'chips', opts: RESOURCES, hint: 'جميع الموارد محددة مبدئياً؛ ألغِ تحديد أي مورد غير متوفر في مدرستك.' },
   { k: 'resourcesNotes', l: 'موارد جديدة أو إضافية', type: 'textarea', ph: 'اكتب أي مورد غير موجود في القائمة أعلاه، مورداً في كل سطر' },
   { k: 'notes', l: 'ملاحظات', type: 'textarea' }];
 function stage1(b) {
   const sch = setting('school'); const ed = can('editPlan') && !['review', 'approved'].includes(planStatus()) || isP();
-  b.innerHTML = `<section class="panel"><h3>${ic('school')} البيانات الأساسية والقيادة والموارد</h3><form class="grid-form" id="schf">${SCHOOL_FIELDS.map((f) => fieldHTML(f, { id: 1, ...sch }, 'settings')).join('')}</form><div class="savestate" id="schs"></div></section>
+  b.innerHTML = `<section class="panel"><h3>${ic('school')} البيانات الأساسية والقيادة والموارد</h3><form class="grid-form" id="schf">${SCHOOL_FIELDS.map((f) => fieldHTML(f, { id: 1, resources: RESOURCES.join('، '), ...sch }, 'settings')).join('')}</form><div class="savestate" id="schs"></div></section>
   <section class="panel"><div class="ph"><h3>${ic('users')} الفرق واللجان</h3>${addBtn('teams')}</div><p class="muted">تظهر الفرق في قوائم «المسؤول» في جميع المراحل، ويمكن ربط حسابات المستخدمين بها.</p>${entityCards('teams', sortBy(col('teams')), { sub: (d) => `<small>${esc(d.kind || '')}${d.leader ? ' · الرئيس: ' + esc(refLabel(d.leader)) : ''}</small>` })}</section>`;
   const f = b.querySelector('#schf'); const st = b.querySelector('#schs');
   const fixed = Object.fromEntries(SCHOOL_FIELDS.filter((x) => x.type === 'fixed').map((x) => [x.k, x.value]));
-  if (!sch.stage) fixed.stage = 'الحلقة الثالثة'; if (!sch.gender) fixed.gender = 'بنين';
+  if (!sch.stage) fixed.stage = 'الحلقة الثالثة'; if (!sch.gender) fixed.gender = 'بنين'; if (sch.resources === undefined) fixed.resources = RESOURCES.join('، ');
   if (ed && Object.entries(fixed).some(([k, v]) => sch[k] !== v)) S.backend.set('settings/school', fixed).catch(() => {});
   if (!ed) f.querySelectorAll('input,textarea,select').forEach((x) => (x.disabled = true));
   else { const auto = debounce(async () => { st.textContent = 'جارٍ الحفظ…'; try { await S.backend.set('settings/school', { ...readForm(f, SCHOOL_FIELDS), updatedAt: nowISO(), updatedByName: S.me.name }); audit('تعديل', 'settings', 'school', 'بيانات المدرسة'); st.innerHTML = ic('check') + ' حُفظ تلقائياً'; } catch (e) { st.innerHTML = `<span class="warn">${ic('alert')} تعذر الحفظ: ${esc(e.message)}</span>`; } }, 900);

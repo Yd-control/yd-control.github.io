@@ -729,3 +729,11 @@ html,body{overflow-x:clip}
 @media print{.btn,.icon-btn{box-shadow:none!important}}
 .ops.red{border-top:3px solid var(--red)!important}.ops.orange{border-top:3px solid var(--orange)!important}.ops.amber{border-top:3px solid var(--amber)!important}.ops.blue{border-top:3px solid var(--blue)!important}.ops.violet{border-top:3px solid var(--violet)!important}.ops.gray{border-top:3px solid var(--gray)!important}
 .icard.mand{border-top:3px solid var(--red)!important}.feed{border-inline-start:4px solid var(--violet)!important}
+/* قوائم الاختيار المتعدد والقوائم الثابتة في أعمدة منتظمة */
+.multi.chips,.fixed-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.45rem;padding:.55rem}
+.multi.chips .opt,.fixed-list .fx{justify-content:flex-start;min-height:44px;padding:.45rem .7rem;font-size:.9rem;border-radius:10px;line-height:1.35}
+.multi.chips .opt input{width:20px;height:20px;flex:none}
+.multi.chips .opt:has(input:not(:checked)){opacity:.75;background:var(--surf)}
+.multi.chips .opt:has(input:not(:checked)) span{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mut) 60%,transparent)}
+@media (max-width:900px){.multi.chips,.fixed-list{grid-template-columns:1fr 1fr}}
+@media (max-width:900px){.multi.chips,.fixed-list{gap:.35rem;padding:.4rem}.multi.chips .opt,.fixed-list .fx{font-size:.84rem;padding:.4rem .5rem;gap:.4rem}.multi.chips .opt input{width:18px;height:18px}}
