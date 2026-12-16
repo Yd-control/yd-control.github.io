@@ -36,6 +36,22 @@ export function sound(name) {
 }
 const buzz = (ms = 8) => { try { if (soundOn()) navigator.vibrate?.(ms); } catch {} };
 
+// موسيقى الخلفية: تبدأ عند أول لمسة للشاشة (شرط المتصفحات)، وتتكرر، وتتوقف عند إخفاء التطبيق
+const LSM = 'kp_music', LSV = 'kp_music_vol';
+let mus = null, fadeT = null;
+export const musicOn = () => { try { return localStorage.getItem(LSM) !== '0'; } catch { return true; } };
+export const musicVol = () => { try { const v = parseFloat(localStorage.getItem(LSV)); return isNaN(v) ? 0.35 : v; } catch { return 0.35; } };
+export const musicPlaying = () => !!(mus && !mus.paused);
+function musEl() { if (!mus) { mus = new Audio('media/music.m4a'); mus.loop = true; mus.preload = 'auto'; mus.volume = 0; mus.setAttribute('playsinline', ''); } return mus; }
+function fadeTo(target, ms = 900, then) {
+  clearInterval(fadeT); const a = musEl(); const start = a.volume, t0 = performance.now();
+  fadeT = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms); a.volume = Math.max(0, Math.min(1, start + (target - start) * k)); if (k >= 1) { clearInterval(fadeT); then && then(); } }, 40);
+}
+export function startMusic() { if (!musicOn() || document.visibilityState === 'hidden') return; const a = musEl(); if (!a.paused) return; a.play().then(() => fadeTo(musicVol())).catch(() => {}); }
+export function stopMusic() { if (mus && !mus.paused) fadeTo(0, 500, () => mus.pause()); }
+export function setMusic(on) { try { localStorage.setItem(LSM, on ? '1' : '0'); } catch {} on ? startMusic() : stopMusic(); }
+export function setMusicVol(v) { try { localStorage.setItem(LSV, String(v)); } catch {} if (mus && !mus.paused) { clearInterval(fadeT); mus.volume = v; } }
+
 // العناصر القابلة للضغط
 const PRESS = '.btn,.icon-btn,.nav-i,a.stat,.cta,.fchip,.seg button,.score button,.tabs a,.kcard,.stepper a,.rep-list a,.lnk,.ec-b,.sitem button,.multi .opt,.fld.chk,.mgrid .dc:not(.out),.next-step .btn,details>summary,.opt';
 function ripple(el, e) {
@@ -48,6 +64,7 @@ function ripple(el, e) {
 }
 function onDown(e) {
   if (e.button > 0) return;
+  startMusic();
   const el = e.target.closest(PRESS); if (!el || el.disabled || el.closest('[disabled]')) return;
   el.classList.add('pressing'); ripple(el, e);
   const up = () => { el.classList.remove('pressing'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
@@ -98,6 +115,8 @@ export function initFx() {
   if (window.__kpfx) return; window.__kpfx = true;
   document.addEventListener('pointerdown', onDown, { passive: true });
   window.addEventListener('hashchange', () => RISEN.clear());
+  document.addEventListener('keydown', () => startMusic());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && mus && !mus.paused) { clearInterval(fadeT); mus.pause(); } });
   if (matchMedia('(hover:hover) and (pointer:fine)').matches && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
     document.addEventListener('pointermove', onMove, { passive: true });
     document.addEventListener('pointerout', onOut, { passive: true });

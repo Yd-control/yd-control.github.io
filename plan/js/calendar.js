@@ -1,6 +1,6 @@
 // التقويم التنفيذي: شهري / فصلي / سنوي
-import { esc, ic, todayStr, chip, fmtDate, empty } from './core.js?v=18';
-import { calendarItems, KIND } from './calc.js?v=18';
+import { esc, ic, todayStr, chip, fmtDate, empty } from './core.js?v=19';
+import { calendarItems, KIND } from './calc.js?v=19';
 
 const st = { mode: 'month', y: null, m: null };
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];

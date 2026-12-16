@@ -1,5 +1,5 @@
 // طبقة قاعدة البيانات: Firebase (الإنتاج) + محاكي محلي للاختبار فقط (?mock=1)
-import { firebaseConfig as FILE_CONFIG } from './config.js?v=18';
+import { firebaseConfig as FILE_CONFIG } from './config.js?v=19';
 
 const FB = 'https://www.gstatic.com/firebasejs/10.14.1/';
 const DOMAIN = 'alkhalil-plan.app';

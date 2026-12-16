@@ -1,15 +1,15 @@
 // الإقلاع، الدخول، الهيكل، الموجّه، لوحة القيادة
-import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=18';
-import { trackBackend } from './core.js?v=18';
-import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=18';
-import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=18';
-import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=18';
-import { firstOpen } from './build.js?v=18';
-import { VIEWS } from './views.js?v=18';
-import { MARK } from './mark.js?v=18';
-import { LOOK_BG, LOOK_BTN } from './look.js?v=18';
-import { initFx, soundOn, setSound, sound } from './fx.js?v=18';
-import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=18';
+import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=19';
+import { trackBackend } from './core.js?v=19';
+import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=19';
+import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=19';
+import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=19';
+import { firstOpen } from './build.js?v=19';
+import { VIEWS } from './views.js?v=19';
+import { MARK } from './mark.js?v=19';
+import { LOOK_BG, LOOK_BTN } from './look.js?v=19';
+import { initFx, soundOn, setSound, sound, musicOn, setMusic, musicVol, setMusicVol, musicPlaying } from './fx.js?v=19';
+import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=19';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -35,13 +35,26 @@ function lookSection(kind) {
   };
   paint(); return body;
 }
+function musicSection() {
+  const sec = document.createElement('section'); sec.className = 'look-sec';
+  const paint = () => {
+    sec.innerHTML = `<h4>${ic('music')} موسيقى الخلفية</h4><p class="muted small">تبدأ عند لمس الشاشة وتتكرر، وتتوقف تلقائياً عند الخروج من التطبيق.</p>
+      <div class="mus-row"><button type="button" class="btn ${musicOn() ? 'primary' : ''}" data-mus>${musicOn() ? 'الموسيقى مفعّلة — اضغط للإيقاف' : 'الموسيقى متوقفة — اضغط للتشغيل'}</button>
+      <label class="vol">${ic('volOff')}<input type="range" min="0" max="1" step="0.05" value="${musicVol()}" data-vol>${ic('volOn')}</label></div>`;
+    sec.querySelector('[data-mus]').onclick = () => { setMusic(!musicOn()); paint(); renderMusBtn(); };
+    sec.querySelector('[data-vol]').oninput = (e) => setMusicVol(Number(e.target.value));
+  };
+  paint(); return sec;
+}
+function renderMusBtn() { const b = $('#musBtn'); if (b) { b.innerHTML = ic('music') + `<span class="hide-sm">${musicOn() ? 'الموسيقى' : 'بلا موسيقى'}</span>`; b.classList.toggle('off', !musicOn()); } }
 // على الحاسوب: زر لكل نوع؛ على الجوال: نافذة «المظهر» تجمع لون الشاشة ولون الأزرار والنغمات
 function lookPicker(kind) {
   const mobile = matchMedia('(max-width:900px)').matches; const body = document.createElement('div');
-  const kinds = mobile ? ['bg', 'btn'] : [kind];
+  const kinds = mobile ? ['bg', 'btn'] : kind === 'music' ? [] : [kind];
   kinds.forEach((k) => body.appendChild(lookSection(k)));
+  if (mobile || kind === 'music') body.appendChild(musicSection());
   if (mobile) { const snd = document.createElement('section'); snd.className = 'look-sec'; const paintS = () => { snd.innerHTML = `<h4>${ic(soundOn() ? 'volOn' : 'volOff')} نغمات النقر</h4><button type="button" class="btn ${soundOn() ? 'primary' : ''}" data-snd>${soundOn() ? 'النغمات مفعّلة — اضغط للإيقاف' : 'النغمات متوقفة — اضغط للتشغيل'}</button>`; snd.querySelector('[data-snd]').onclick = () => { setSound(!soundOn()); if (soundOn()) sound('ok'); paintS(); }; }; paintS(); body.appendChild(snd); }
-  modal({ title: mobile ? 'المظهر' : kind === 'bg' ? 'لون الشاشة' : 'لون الأزرار', body, actions: [{ t: 'تم', cls: 'primary' }] });
+  modal({ title: mobile ? 'المظهر والصوت' : kind === 'bg' ? 'لون الشاشة' : kind === 'music' ? 'موسيقى الخلفية' : 'لون الأزرار', body, actions: [{ t: 'تم', cls: 'primary' }] });
 }
 function toggleTheme() { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('kp_theme', t); renderThemeBtn(); }
 function renderThemeBtn() { const b = $('#themeBtn'); if (b) b.innerHTML = ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon') + `<span class="hide-sm">${document.documentElement.dataset.theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}</span>`; }
@@ -183,6 +196,7 @@ function shell() {
       <span class="save-ind" id="saveInd" aria-live="polite"></span>
       <button class="btn ghost sm" id="bgBtn" title="لون الشاشة">${ic('palette')}<span class="hide-sm">لون الشاشة</span></button>
       <button class="btn ghost sm hide-sm" id="btnClr" title="لون الأزرار">${ic('brush')}<span>لون الأزرار</span></button>
+      <button class="btn ghost sm hide-sm" id="musBtn" title="موسيقى الخلفية"></button>
       <button class="btn ghost sm hide-sm" id="sndBtn"></button>
       <button class="btn ghost sm" id="themeBtn"></button>
       <button class="btn ghost sm user-btn" id="userBtn">${ic('users')}<span class="hide-sm">${esc(S.me.name)}</span></button>
@@ -195,6 +209,7 @@ function shell() {
   <div class="scrim" id="scrim"></div>`;
   const th = () => { const t = $('.top'); if (t) document.documentElement.style.setProperty('--toph', t.offsetHeight + 'px'); }; th(); addEventListener('resize', th);
   $('#themeBtn').onclick = toggleTheme; renderThemeBtn();
+  $('#musBtn').onclick = () => lookPicker('music'); renderMusBtn();
   $('#bgBtn').onclick = () => lookPicker('bg'); $('#btnClr').onclick = () => lookPicker('btn');
   const rs = () => { $('#sndBtn').innerHTML = ic(soundOn() ? 'volOn' : 'volOff') + `<span class="hide-sm">${soundOn() ? 'النغمات' : 'بلا نغمات'}</span>`; $('#sndBtn').title = soundOn() ? 'إيقاف نغمات النقر' : 'تشغيل نغمات النقر'; };
   $('#sndBtn').onclick = () => { setSound(!soundOn()); rs(); if (soundOn()) sound('ok'); }; rs();
@@ -364,7 +379,7 @@ function kpiBar(kc) {
 // إعادة العرض عند اكتمال التحميل
 on(() => { if (S.ready && $('#main') && !$('#main').dataset.view) route(); });
 // التحديث التلقائي: إذا رُفعت نسخة أحدث، يُعاد تحميل التطبيق بها مرة واحدة متجاوزاً ذاكرة التخزين المؤقت
-export const APP_VERSION = '18';
+export const APP_VERSION = '19';
 async function checkUpdate() {
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;

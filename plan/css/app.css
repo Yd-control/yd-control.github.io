@@ -765,3 +765,7 @@ html[data-btn=silver]{--b-green:linear-gradient(180deg,#FFFFFF 0%,#E3E7EC 100%);
 .look-sw.on::after{content:"✓";position:absolute;top:-8px;inset-inline-end:-8px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#22C38E,#0B6E4F);color:#fff;font-size:.8rem;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .look-prev{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0 0;padding:.8rem;border-radius:12px;background:var(--bg)}
 .look-sec{margin-bottom:1.1rem}.look-sec h4{display:flex;align-items:center;gap:.4rem;margin:.2rem 0 .6rem}.look-sec h4 .lnk{margin-inline-start:auto;font-weight:600}
+.mus-row{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
+.vol{display:flex;align-items:center;gap:.4rem;flex:1;min-width:180px;color:var(--mut)}.vol input{flex:1;accent-color:var(--pri);height:28px}
+#musBtn.off{opacity:.6}
+@media (max-width:1500px){#musBtn>span:not(.ic),#sndBtn>span:not(.ic),#btnClr>span:not(.ic),#bgBtn>span:not(.ic),#themeBtn>span:not(.ic){display:none}}
