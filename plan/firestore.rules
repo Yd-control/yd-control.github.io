@@ -1,0 +1,201 @@
+rules_version = '2';
+// Security rules - Operational Plan app (Al Khalil Bin Ahmed School, Cycle 3 - Boys)
+// Paste in: Firebase Console > Firestore Database > Rules > Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- identity & roles ----------
+    function signed() { return request.auth != null; }
+    function uref() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(uref()).data; }
+    function active() { return signed() && exists(uref()) && me().get('active', false) == true; }
+    function role() { return me().get('role', 'reader'); }
+    function pid() { return me().get('personId', 'x'); }
+    function myTeam() { return me().get('team', '__none__'); }
+    function isP() { return active() && role() == 'principal'; }
+    function isCoord() { return active() && role() == 'coordinator'; }
+    function writer() { return active() && role() != 'reader'; }
+    function defaultPerm(r, p) {
+      return r == 'coordinator'
+        || (r == 'lead' && p in ['editTeam', 'execute', 'enterResults', 'uploadEvidence', 'submit', 'manageOps', 'reports', 'export'])
+        || (r == 'staff' && p in ['execute', 'enterResults', 'uploadEvidence', 'submit', 'reports'])
+        || (r == 'reader' && p in ['reports']);
+    }
+    function perm(p) { return active() && (role() == 'principal' || me().get('perms', {}).get(p, defaultPerm(role(), p)) == true); }
+
+    // ---------- plan status ----------
+    function planRef() { return /databases/$(database)/documents/settings/plan; }
+    function planSt() { return exists(planRef()) ? get(planRef()).data.get('status', 'none') : 'none'; }
+    function structOpen() { return !(planSt() in ['review', 'approved']); }
+
+    // ---------- helpers ----------
+    function newd() { return request.resource.data; }
+    function oldv(f) { return resource == null ? '' : resource.data.get(f, ''); }
+    function onlyKeys(keys) { return newd().diff(resource.data).affectedKeys().hasOnly(keys); }
+    // approving is principal-only
+    function approving() {
+      return request.resource != null && ((newd().get('status', '') == 'approved' && oldv('status') in ['', 'draft', 'review', 'returned', 'rejected'])
+        || (newd().get('reviewStatus', '') == 'approved' && oldv('reviewStatus') != 'approved'));
+    }
+    function lockedItem() { return planSt() == 'approved' && resource.data.get('status', '') in ['approved', 'inprogress', 'done', 'stalled', 'review']; }
+    function assigned(d) {
+      return d.get('owner', '') == 'u:' + pid() || d.get('owner', '') == 't:' + myTeam()
+        || pid() in d.get('assignees', []) || pid() in d.get('members', []) || d.get('entry', '') == 'u:' + pid();
+    }
+    function teamMatch(d) { return d.get('owner', '') == 't:' + myTeam() || d.get('execTeam', '') == 't:' + myTeam() || d.get('team', '') == myTeam(); }
+    function parentTeam(d) {
+      return d.get('initiativeId', '') != '' && exists(/databases/$(database)/documents/initiatives/$(d.initiativeId))
+        && teamMatch(get(/databases/$(database)/documents/initiatives/$(d.initiativeId)).data);
+    }
+    function stamp() { return ['updatedAt', 'updatedBy', 'updatedByName']; }
+    function submitKeys() { return ['reviewStatus', 'status', 'updatedAt', 'updatedBy', 'updatedByName']; }
+    function submitting() { return newd().get('reviewStatus', '') == 'pending' && newd().get('status', '') in ['review', 'approved', 'inprogress', 'done', 'stalled'] && onlyKeys(submitKeys()); }
+
+    // ---------- users & logins ----------
+    match /users/{uid} {
+      allow read: if active() || (signed() && request.auth.uid == uid);
+      allow create: if isP() || (signed() && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/settings/bootstrap)
+        && getAfter(/databases/$(database)/documents/settings/bootstrap).data.done == true
+        && newd().role == 'principal' && newd().active == true);
+      allow update: if isP();
+      allow delete: if false;
+    }
+    match /logins/{username} {
+      allow get: if true;           // single username lookup at sign-in
+      allow list: if false;         // usernames cannot be listed
+      allow write: if isP();
+    }
+
+    // ---------- settings ----------
+    match /settings/bootstrap {
+      allow get: if true;
+      allow create: if signed() && !exists(/databases/$(database)/documents/settings/bootstrap)
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'principal';
+      allow update, delete: if false;
+    }
+    match /settings/plan {
+      allow read: if active();
+      allow write: if isP() || (perm('editPlan')
+        && newd().get('status', 'none') in ['none', 'building', 'review', 'revision']
+        && (resource == null || resource.data.get('status', 'none') in ['none', 'building', 'revision', 'review'])
+        && (resource == null || resource.data.get('status', 'none') != 'review' || newd().get('status', 'none') == 'review'));
+    }
+    match /settings/school { allow read: if active(); allow write: if isP() || (perm('editPlan') && structOpen()); }
+    match /settings/{other} { allow read: if active(); allow write: if isP(); }
+    match /secrets/{id} { allow read: if perm('useAI'); allow write: if isP(); }
+
+    // ---------- structural plan items (locked in review/approved except for principal) ----------
+    match /{c}/{id} {
+      allow read: if active() && c in ['teams', 'domains', 'swot', 'gaps', 'priorities', 'sgoals', 'ogoals'];
+      allow write: if c in ['teams', 'domains', 'swot', 'gaps', 'priorities', 'sgoals', 'ogoals']
+        && (isP() || (perm('editPlan') && structOpen() && !approving()));
+    }
+
+    // ---------- initiatives ----------
+    match /initiatives/{id} {
+      allow read: if active();
+      allow create: if isP() || (writer() && !approving() && planSt() != 'review'
+        && (perm('editPlan') || (perm('editTeam') && teamMatch(newd()))));
+      allow update: if isP() || (writer() && !approving() && planSt() != 'review' && (
+          (perm('editPlan') && !lockedItem())
+          || (perm('editTeam') && teamMatch(resource.data) && !lockedItem())
+          || (perm('submit') && (assigned(resource.data) || teamMatch(resource.data) || isCoord()) && submitting())));
+      allow delete: if isP() || (perm('editPlan') && structOpen() && !lockedItem());
+    }
+
+    // ---------- activities ----------
+    function execKeys() { return ['status', 'progress', 'execNotes', 'output', 'stallReason', 'execUpdatedAt', 'updatedAt', 'updatedBy', 'updatedByName']; }
+    match /activities/{id} {
+      allow read: if active();
+      allow create: if isP() || (writer() && !approving() && planSt() != 'review'
+        && (perm('editPlan') || (perm('editTeam') && (teamMatch(newd()) || parentTeam(newd())))));
+      allow update: if isP() || (writer() && !approving() && (
+          (planSt() != 'review' && perm('editPlan') && !lockedItem())
+          || (planSt() != 'review' && perm('editTeam') && (teamMatch(resource.data) || parentTeam(resource.data)) && !lockedItem())
+          || (perm('execute') && (isCoord() || assigned(resource.data) || (role() == 'lead' && (teamMatch(resource.data) || parentTeam(resource.data)))) && onlyKeys(execKeys()))
+          || (perm('submit') && (isCoord() || assigned(resource.data) || teamMatch(resource.data)) && submitting())));
+      allow delete: if isP() || (perm('editPlan') && structOpen() && !lockedItem());
+    }
+
+    // ---------- KPIs ----------
+    match /kpis/{id} {
+      allow read: if active();
+      allow create, delete: if isP() || (perm('editPlan') && structOpen());
+      allow update: if isP() || (perm('editPlan') && structOpen())
+        || (perm('enterResults') && (isCoord() || assigned(resource.data)) && onlyKeys(['readings', 'interpretation', 'corrective', 'updatedAt', 'updatedBy', 'updatedByName']));
+    }
+
+    // ---------- operations ----------
+    match /events/{id} { allow read: if active(); allow write: if isP() || perm('manageOps'); }
+    match /tasks/{id} {
+      allow read: if active();
+      allow create, delete: if isP() || perm('manageOps');
+      allow update: if isP() || perm('manageOps') || (writer() && assigned(resource.data) && onlyKeys(['status', 'doneAt', 'notes', 'updatedAt', 'updatedBy', 'updatedByName']));
+    }
+    match /correspondence/{id} {
+      allow read: if writer();
+      allow create, delete: if isP() || perm('manageOps');
+      allow update: if isP() || perm('manageOps') || (writer() && assigned(resource.data));
+    }
+    match /improvements/{id} {
+      allow read: if active();
+      allow create, delete: if isP() || perm('manageOps');
+      allow update: if isP() || ((perm('manageOps') || (writer() && assigned(resource.data))) && (newd().get('closedAt', null) == null || isCoord()));
+    }
+    match /requests/{id} {
+      allow read: if active();
+      allow create: if isP() || (perm('submit') && newd().status == 'pending' && newd().submittedBy == pid());
+      allow update: if isP() || (perm('submit') && newd().status == 'pending' && newd().submittedBy == pid());
+      allow delete: if isP();
+    }
+
+    // ---------- teacher evaluation: criteria & levels ----------
+    match /criteria/{id} { allow read: if active(); allow write: if isP() || perm('editPlan'); }
+    match /tprogress/{id} {
+      allow read: if active();
+      allow create, update: if isP() || isCoord() || (active() && role() == 'lead')
+        || (writer() && newd().personId == pid()
+            && newd().get('level', 0) == (resource == null ? 0 : resource.data.get('level', 0))
+            && newd().get('status', '') == 'pending');
+      allow delete: if isP();
+    }
+
+    // ---------- evidence & files ----------
+    match /evidence/{id} {
+      allow read: if active();
+      allow create: if writer() && perm('uploadEvidence') && newd().uploadedBy == pid();
+      allow update: if isP();
+      allow delete: if isP() || isCoord() || (writer() && resource.data.uploadedBy == pid());
+    }
+    match /files/{fid} {
+      allow read: if active();
+      allow create: if (writer() && perm('uploadEvidence')) || isP();
+      allow update: if isP();
+      allow delete: if isP() || isCoord() || (writer() && resource.data.get('by', '') == pid());
+      match /chunks/{n} {
+        allow read: if active();
+        allow create: if (writer() && perm('uploadEvidence')) || isP();
+        allow update: if isP();
+        allow delete: if isP() || isCoord() || (writer() && get(/databases/$(database)/documents/files/$(fid)).data.get('by', '') == pid());
+      }
+    }
+
+    // ---------- versions, audit, trash ----------
+    match /versions/{vid} {
+      allow read: if active();
+      allow write: if isP();
+      match /parts/{n} { allow read: if active(); allow write: if isP(); }
+    }
+    match /audit/{id} {
+      allow read: if perm('viewAudit');
+      allow create: if active() && newd().uid == request.auth.uid;
+      allow update, delete: if false;   // audit log is append-only
+    }
+    match /trash/{id} {
+      allow read: if isP();
+      allow create: if writer();
+      allow update, delete: if isP();
+    }
+  }
+}
