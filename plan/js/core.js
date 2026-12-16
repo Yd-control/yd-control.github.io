@@ -1,5 +1,5 @@
 // الحالة العامة، الكتابة مع سجل التدقيق، الملفات، أدوات الواجهة، النماذج
-import { ENT, ROLES, ROLE_PERMS, PERMS, STATUS, PLAN_COLS, OPS_COLS, STRUCT_COLS } from './schema.js';
+import { ENT, ROLES, ROLE_PERMS, PERMS, STATUS, PLAN_COLS, OPS_COLS, STRUCT_COLS, DEPS, CHANGE_KEYS, COL_STAGE, stageNo } from './schema.js';
 import { ic } from './icons.js';
 
 export const S = { backend: null, user: null, me: null, c: {}, ready: false, listeners: new Set(), unsubs: [] };
@@ -342,13 +342,17 @@ export function editEntity(c, id, preset = {}, { onSaved, fields: onlyFields, ti
   const fields = onlyFields ? def.fields.filter((f) => onlyFields.includes(f.k)) : def.fields;
   const main = fields.filter((f) => f.grp !== 'resp'); const resp = fields.filter((f) => f.grp === 'resp');
   const body = document.createElement('div');
-  body.innerHTML = `${existing?.aiSuggested ? `<div class="note ai">${ic('bot')} هذا العنصر من <b>مقترحات المساعد الذكي</b> وتم قبوله؛ راجعه قبل الاعتماد.</div>` : ''}
+  const links = existing ? linksHTML(c, existing) : '';
+  const stale = existing ? staleLinks().filter((x) => x.c === c && x.d.id === id) : [];
+  body.innerHTML = `${stale.length ? `<div class="note warn stale-note">${ic('alert')} <b>تم تعديل عنصر مرتبط به بعد آخر مراجعة لهذا العنصر:</b> ${stale.map((x) => `«${esc(entTitle(x.pc, x.p))}» (${esc(changedKeyLabels(x.pc, x.p.changedKeys))})`).join('، ')}. راجع الحقول وعدّلها إن لزم، أو أكّد أنه ما زال متوافقاً. ${canEdit(c, existing) ? `<button type="button" class="btn sm" data-okstale>${ic('check')} تأكيد التوافق</button>` : ''}</div>` : ''}${links}${existing?.aiSuggested ? `<div class="note ai">${ic('bot')} هذا العنصر من <b>مقترحات المساعد الذكي</b> وتم قبوله؛ راجعه قبل الاعتماد.</div>` : ''}
     <form class="grid-form" onsubmit="return false">${main.map((f) => fieldHTML(f, d, c)).join('')}</form>
-    ${resp.length ? `<details class="sub"><summary>${ic('resp')} المسؤوليات والموارد (المرحلة 12)</summary><form class="grid-form">${resp.map((f) => fieldHTML(f, d, c)).join('')}</form></details>` : ''}
+    ${resp.length ? `<details class="sub"><summary>${ic('resp')} المسؤوليات والموارد (المرحلة ${stageNo('resp')})</summary><form class="grid-form">${resp.map((f) => fieldHTML(f, d, c)).join('')}</form></details>` : ''}
     <div class="savestate" aria-live="polite"></div>`;
   if (!editable) body.querySelectorAll('input,select,textarea,button').forEach((x) => (x.disabled = true));
   const st = body.querySelector('.savestate');
-  let curId = existing ? id : null; let saving = Promise.resolve();
+  const okb = body.querySelector('[data-okstale]'); if (okb) okb.onclick = async () => { await S.backend.set(`${c}/${id}`, { reviewedAt: nowISO() }, true); audit('تأكيد التوافق', c, id, entTitle(c, existing)); okb.closest('.stale-note').remove(); toast('سُجل تأكيد التوافق'); };
+  body.querySelectorAll('[data-lnk]').forEach((a) => (a.onclick = () => { const [lc, lid] = a.dataset.lnk.split('|'); editEntity(lc, lid); }));
+  let curId = existing ? id : null; let saving = Promise.resolve(); let warnedDeps = false;
   const doSave = async (explicit) => {
     const data = readForm(body, fields);
     const miss = missingReq(fields, data);
@@ -359,8 +363,13 @@ export function editEntity(c, id, preset = {}, { onSaved, fields: onlyFields, ti
       if (!data.status && ['sgoals', 'ogoals', 'initiatives', 'activities'].includes(c)) data.status = 'draft';
     }
     st.textContent = 'جارٍ الحفظ…';
+    const before = curId ? byId(c, curId) : null; const ck = before ? changedKeys(c, before, { ...before, ...data }) : [];
+    const deps = before && ck.length ? dependentsOf(c, curId) : [];
+    if (deps.length) { data.changedAt = nowISO(); data.changedKeys = ck; }
     saving = saving.then(async () => { curId = await save(c, { ...preset, ...data }, { id: curId }); });
     await saving;
+    if (deps.length && !warnedDeps) { warnedDeps = true; const ap = deps.filter((x) => ['approved', 'inprogress', 'done'].includes(x.d.status)).length;
+      toast(`عدّلت عنصراً ترتبط به عناصر تابعة (${deps.length}${ap ? `، منها ${ap} معتمدة` : ''})؛ لن تتغير تلقائياً، وستظهر للمراجعة في مرحلة «المراجعة والاعتماد»`, 'info'); }
     st.innerHTML = `${ic('check')} حُفظ تلقائياً ${miss.length ? `<span class="warn">· ناقص: ${esc(miss.join('، '))}</span>` : ''}`;
     onSaved && onSaved(curId);
   };
@@ -381,4 +390,61 @@ export function nextCode(c, d = {}) {
   const n = (nums.length ? Math.max(...nums) : 0) + 1;
   return `${def.code}${String(n).padStart(2, '0')}`;
 }
+/* ---------- مراقبة الحفظ: إشعار النجاح، التنبيه عند الفشل، وانتظار اكتمال الحفظ قبل الانتقال ---------- */
+const SV = { pending: new Set(), last: null, err: null };
+function paintSave() {
+  const el = document.getElementById('saveInd'); if (!el) return;
+  const off = !navigator.onLine; let cls, txt, icn;
+  if (SV.err) { cls = 'err'; icn = 'alert'; txt = 'تعذر الحفظ'; }
+  else if (SV.pending.size) { cls = off ? 'off' : 'busy'; icn = off ? 'cloudOff' : 'clock'; txt = off ? 'محفوظ على الجهاز — بانتظار الاتصال' : 'جارٍ الحفظ…'; }
+  else if (SV.last) { cls = 'ok'; icn = 'check'; txt = 'كل التغييرات محفوظة'; }
+  else { el.className = 'save-ind'; el.innerHTML = ''; return; }
+  el.className = 'save-ind ' + cls + (el.classList.contains('fresh') ? ' fresh' : ''); el.innerHTML = `${ic(icn)}<span>${txt}</span>`; el.title = SV.err ? SV.err : SV.last ? 'آخر حفظ: ' + new Date(SV.last).toLocaleTimeString('en-GB') : '';
+}
+export function trackBackend(be) {
+  for (const m of ['set', 'batch', 'del']) {
+    const orig = be[m].bind(be);
+    be[m] = (...a) => {
+      const p = Promise.resolve().then(() => orig(...a)); SV.pending.add(p); SV.err = null; paintSave();
+      p.then(() => { SV.last = Date.now(); const el = document.getElementById('saveInd'); if (el) { el.classList.add('fresh'); clearTimeout(SV.ft); SV.ft = setTimeout(() => el.classList.remove('fresh'), 2500); } }, (e) => { SV.err = e?.code === 'permission-denied' ? 'لا تملك صلاحية حفظ هذا التعديل' : (e?.message || 'خطأ غير معروف'); toast('تعذر الحفظ: ' + SV.err, 'err'); })
+        .finally(() => { SV.pending.delete(p); paintSave(); });
+      return p;
+    };
+  }
+  addEventListener('online', paintSave); addEventListener('offline', paintSave);
+  return be;
+}
+// تنتظر اكتمال عمليات الحفظ الجارية؛ تعيد ok=false عند الفشل، وqueued=true إذا بقيت محفوظة محلياً بانتظار الاتصال
+export async function waitSaves(ms = 6000) {
+  if (!SV.pending.size) return { ok: !SV.err, queued: false };
+  const all = Promise.allSettled([...SV.pending]); const t = new Promise((r) => setTimeout(() => r('timeout'), ms));
+  const r = await Promise.race([all, t]);
+  if (r === 'timeout') return { ok: true, queued: true };
+  return { ok: r.every((x) => x.status === 'fulfilled'), queued: false };
+}
+export const saveError = () => SV.err;
+
+/* ---------- الترابط والتبعية ---------- */
+export const changedKeyLabels = (c, keys) => (keys || []).map((k) => ENT[c]?.fields.find((f) => f.k === k)?.l || k).join('، ') || 'محتواه';
+function linksHTML(c, d) {
+  const up = parentsOf(c, d), down = dependentsOf(c, d.id);
+  if (!up.length && !down.length) return '';
+  const li = (x) => `<button type="button" class="lnk-chip" data-lnk="${x.c}|${x.d.id}"><small>${esc(ENT[x.c].one)}</small> ${x.d.code ? `<code>${esc(x.d.code)}</code> ` : ''}${esc(String(entTitle(x.c, x.d)).slice(0, 60))}</button>`;
+  return `<details class="sub links"><summary>${ic('link')} روابط العنصر: ${up.length} أعلى · ${down.length} تابع</summary>
+    ${up.length ? `<div class="lnk-row"><b>${ic('up')} ينبثق من</b>${up.map(li).join('')}</div>` : ''}
+    ${down.length ? `<div class="lnk-row"><b>${ic('down')} العناصر التابعة</b>${down.map(li).join('')}</div><p class="muted small">تعديل الحقول الجوهرية هنا لا يغيّر العناصر التابعة تلقائياً؛ تُعرض للمراجعة وتأكيد التوافق.</p>` : ''}</details>`;
+}
+export function parentsOf(c, d) { const out = []; for (const [cc, f, pc, multi] of DEPS) if (cc === c) for (const pid of multi ? d[f] || [] : d[f] ? [d[f]] : []) { const p = byId(pc, pid); if (p) out.push({ c: pc, d: p, f }); } return out; }
+export function dependentsOf(c, id) { const out = []; for (const [cc, f, pc, multi] of DEPS) if (pc === c) for (const d of col(cc)) if (multi ? (d[f] || []).includes(id) : d[f] === id) out.push({ c: cc, d }); return out; }
+// العنصر «يحتاج مراجعة» إذا عُدّل حقل جوهري في عنصر أعلى منه بعد آخر تحديث أو تأكيد توافق له
+export function staleLinks() {
+  const out = [];
+  for (const [cc, f, pc, multi] of DEPS) for (const d of col(cc)) {
+    const seen = [d.reviewedAt, d.updatedAt, d.createdAt].filter(Boolean).sort().pop() || '';
+    for (const pid of multi ? d[f] || [] : d[f] ? [d[f]] : []) { const p = byId(pc, pid); if (p?.changedAt && p.changedAt > seen) out.push({ c: cc, d, pc, p }); }
+  }
+  return out;
+}
+export const changedKeys = (c, before, after) => (CHANGE_KEYS[c] || []).filter((k) => JSON.stringify(before?.[k] ?? '') !== JSON.stringify(after?.[k] ?? ''));
+
 export { ic };

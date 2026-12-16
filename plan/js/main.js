@@ -1,8 +1,10 @@
 // الإقلاع، الدخول، الهيكل، الموجّه، لوحة القيادة
 import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js';
+import { trackBackend } from './core.js';
 import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js';
-import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES } from './schema.js';
-import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval } from './calc.js';
+import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js';
+import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js';
+import { firstOpen } from './build.js';
 import { VIEWS } from './views.js';
 import { MARK } from './mark.js';
 import { initFx, soundOn, setSound, sound } from './fx.js';
@@ -23,7 +25,7 @@ const letterhead = () => `<div class="lh"><img class="lh-mark" src="${MARK}" alt
 async function boot() {
   if (!isMock() && !getConfig()) return setupScreen();
   app.innerHTML = `<div class="splash">${letterhead()}<div class="spin"></div><p>جارٍ الاتصال بقاعدة البيانات…</p></div>`;
-  try { S.backend = await createBackend(); }
+  try { S.backend = trackBackend(await createBackend()); }
   catch (e) { console.error(e); app.innerHTML = `<div class="splash">${letterhead()}<div class="note err">${ic('alert')} تعذر تحميل خدمة قاعدة البيانات. تحقق من الاتصال بالإنترنت ثم أعد فتح التطبيق.<br><small>${esc(e.message)}</small></div><button class="btn primary" onclick="location.reload()">إعادة المحاولة</button></div>`; return; }
   S.backend.onAuth(async (u) => {
     S.unsubs.forEach((x) => x && x()); S.unsubs = []; S.c = {}; S.me = null; S.ready = false; S.user = u;
@@ -151,6 +153,7 @@ function shell() {
     <a class="brand" href="#/home">${letterhead()}</a>
     <div class="top-meta"><div class="clock" id="clock"></div><span class="yr">العام الدراسي ${SCHOOL.year}</span></div>
     <div class="top-actions">
+      <span class="save-ind" id="saveInd" aria-live="polite"></span>
       <button class="btn ghost sm" id="sndBtn"></button>
       <button class="btn ghost sm" id="themeBtn"></button>
       <button class="btn ghost sm user-btn" id="userBtn">${ic('users')}<span class="hide-sm">${esc(S.me.name)}</span></button>
@@ -161,6 +164,7 @@ function shell() {
     <main id="main" tabindex="-1"></main>
   </div>
   <div class="scrim" id="scrim"></div>`;
+  const th = () => { const t = $('.top'); if (t) document.documentElement.style.setProperty('--toph', t.offsetHeight + 'px'); }; th(); addEventListener('resize', th);
   $('#themeBtn').onclick = toggleTheme; renderThemeBtn();
   const rs = () => { $('#sndBtn').innerHTML = ic(soundOn() ? 'volOn' : 'volOff') + `<span class="hide-sm">${soundOn() ? 'النغمات' : 'بلا نغمات'}</span>`; $('#sndBtn').title = soundOn() ? 'إيقاف نغمات النقر' : 'تشغيل نغمات النقر'; };
   $('#sndBtn').onclick = () => { setSound(!soundOn()); rs(); if (soundOn()) sound('ok'); }; rs();
@@ -238,6 +242,17 @@ export const rerender = () => softRender();
 window.__route = route;
 
 /* ---------- لوحة القيادة ---------- */
+const LIFE = [{ t: 'قيد الإعداد' }, { t: 'جاهزة للمراجعة' }, { t: 'معتمدة' }, { t: 'قيد التنفيذ' }, { t: 'مكتملة' }];
+function lifeStatus(ps, acts) {
+  if (ps === 'none') return { i: -1, t: 'لم تبدأ', c: 'gray', note: 'لم يبدأ بناء الخطة بعد.' };
+  if (ps === 'building') return { i: 0, t: 'قيد الإعداد', c: 'blue', note: 'تُبنى الخطة في المعالج، ثم تُرسل للمراجعة عند اكتمال مراحلها.' };
+  if (ps === 'review') return { i: 1, t: 'جاهزة للمراجعة', c: 'amber', note: 'أُرسلت الخطة لمدير المدرسة للمراجعة والاعتماد.' };
+  if (ps === 'revision') return { i: 0, t: 'قيد التعديل بعد الاعتماد', c: 'orange', note: 'فُتحت دورة تعديل رسمية؛ تُعاد للاعتماد بعد إنهاء التعديلات.' };
+  const done = acts.length && acts.every((a) => a.status === 'done'); const startedAny = acts.some((a) => ['inprogress', 'done', 'stalled'].includes(a.status) || (a.progress || 0) > 0);
+  if (done) return { i: 4, t: 'مكتملة', c: 'green', note: 'نُفذت جميع أنشطة الخطة.' };
+  if (startedAny) return { i: 3, t: 'قيد التنفيذ', c: 'teal', note: 'بدأ تنفيذ أنشطة الخطة؛ تابع الإنجاز من غرفة العمليات.' };
+  return { i: 2, t: 'معتمدة', c: 'green', note: 'اعتُمدت الخطة؛ تبدأ مرحلة التنفيذ عند تحديث أول نشاط.' };
+}
 function dashboard(main) {
   const ps = derivedPlanStatus(); const comp = planCompletion(); const prog = overallProgress();
   const approved = ['approved', 'revision'].includes(ps);
@@ -249,28 +264,57 @@ function dashboard(main) {
   const kp = col('kpis').map(kpiEval); const kc = (s) => kp.filter((k) => k.status === s).length;
   const card = (href, icn, cls, label, val, sub = '') => `<a class="stat ${cls}" href="${href}"><span class="tile ${cls}">${ic(icn)}</span><div><span class="lbl">${label}</span><b class="val">${val}</b>${sub ? `<small>${sub}</small>` : ''}</div></a>`;
   const nd = '<span class="nd">لا توجد بيانات بعد</span>';
+  const bp = buildProgress(); const fo = firstOpen();
+  const acts = col('activities'); const life = lifeStatus(ps, acts);
+  const goalsApproved = [...col('sgoals'), ...col('ogoals')].filter((d) => ['approved', 'inprogress', 'done'].includes(d.status)).length;
+  const lateActs = acts.filter(isOverdue).length; const lateTasks = col('tasks').filter((t) => t.status !== 'مكتملة' && t.due && t.due < todayStr()).length;
+  const pendAll = pend.length + col('tprogress').filter((p) => p.status === 'pending').length;
+  const openImp = col('improvements').filter((x) => x.status !== 'مغلق').length;
+  const nOr = (v) => (v ? v : nd);
   main.innerHTML = `
   <section class="hero">
     <div><h1>${ic('home')} لوحة القيادة</h1><p>أهلاً ${esc(S.me.name)} — ${esc(roleName(S.me.role))}</p></div>
-    <div class="hero-status"><span class="lbl">حالة بناء الخطة</span>${badge(ps, PLAN_STATUS)}
-      <div class="ring" style="--p:${comp}"><b>${comp}%</b><small>اكتمال</small></div></div>
+    <div class="hero-status"><span class="lbl">حالة الخطة</span>${chip(life.t, life.c)}
+      <div class="ring" style="--p:${bp.pct}"><b>${bp.pct}%</b><small>${bp.done} من ${bp.total}</small></div></div>
   </section>
-  ${ps === 'none' || ps === 'building' ? `<a class="cta" href="#/build">${ic('build')}<div><b>${ps === 'none' ? 'ابدأ بناء الخطة التشغيلية من الصفر' : 'تابع بناء الخطة التشغيلية'}</b><span>معالج من 13 مرحلة: من تشخيص الواقع حتى المراجعة والاعتماد، مع حفظ تلقائي</span></div>${ic('left')}</a>` : ''}
-  <div class="stats dash">
-    ${card('#/build/6', 'goals', 'c3', 'الأهداف الاستراتيجية', n('sgoals') || nd)}
-    ${card('#/build/7', 'ogoals', 'c2', 'الأهداف التشغيلية', n('ogoals') || nd)}
-    ${card(approved ? '#/initiatives' : '#/build/8', 'init', 'c4', 'المبادرات', n('initiatives') || nd)}
-    ${card(approved ? '#/activities' : '#/build/9', 'act', 'c5', 'الأنشطة', n('activities') || nd)}
-    ${card(approved ? '#/kpis' : '#/build/10', 'kpi', 'c7', 'المؤشرات', n('kpis') || nd, n('kpis') && approved ? `محقق ${kc('achieved')} · على المسار ${kc('ontrack')} · دون ${kc('below')}` : '')}
-    ${card(approved ? '#/ops' : '#/build', 'trendUp', 'c10', 'نسبة الإنجاز الفعلية', approved && prog !== null ? fmtNum(prog, 0) + '%' : nd, approved ? '' : 'تظهر بعد اعتماد الخطة وبدء التنفيذ')}
+  <div class="dash-top">
+    <section class="panel life-card"><h2>${ic('shield')} حالة الخطة</h2>
+      <ol class="life">${LIFE.map((x, i) => `<li class="${i < life.i ? 'past' : i === life.i ? 'now' : ''}"><span>${i < life.i ? ic('check') : i + 1}</span><b>${x.t}</b></li>`).join('')}</ol>
+      <p class="muted small">${esc(life.note)}</p>
+      ${ps === 'review' ? `<a class="btn sm primary" href="#/build/${stageNo('review')}">${ic('review')} الخطة جاهزة للمراجعة والاعتماد</a>` : ''}</section>
+    <section class="panel build-card"><h2>${ic('build')} تقدم بناء الخطة</h2>
+      <div class="bc-row"><div class="ring big" style="--p:${bp.pct}"><b>${bp.pct}%</b><small>إنجاز فعلي</small></div>
+        <div class="bc-txt"><b class="bc-n">${bp.done} من ${bp.total} مرحلة مكتملة</b><span class="muted small">تُحسب المرحلة مكتملة عند استيفاء متطلباتها فقط، وليس بمجرد فتحها.</span>
+        <div class="mini-steps">${STAGES.map((s) => { const st = stageState(s.n); return `<a href="#/build/${s.n}" class="ms st-${st.st}" title="${esc(`${s.n}. ${s.t}`)}">${s.n}</a>`; }).join('')}</div></div></div>
+      ${ps === 'approved' ? '' : `<a class="btn primary" href="#/build/${ps === 'none' ? 1 : fo}">${ic('left')} ${ps === 'none' ? 'ابدأ بناء الخطة' : `متابعة البناء: المرحلة ${fo} «${esc(stageByNo(fo).t)}»`}</a>`}</section>
   </div>
+  ${ps === 'none' ? `<a class="cta" href="#/build">${ic('build')}<div><b>ابدأ بناء الخطة التشغيلية من الصفر</b><span>معالج من ${STAGE_COUNT} مرحلة: من تعريف المدرسة وتشخيص الواقع حتى المراجعة والاعتماد، مع حفظ تلقائي</span></div>${ic('left')}</a>` : ''}
+  <h3 class="dash-h">${ic('goals')} الأهداف</h3>
+  <div class="stats dash">
+    ${card(`#/build/${stageNo('sgoals')}`, 'goals', 'c3', 'الأهداف الاستراتيجية', nOr(n('sgoals')))}
+    ${card(`#/build/${stageNo('ogoals')}`, 'ogoals', 'c2', 'الأهداف التشغيلية', nOr(n('ogoals')))}
+    ${card(approved ? '#/goals' : `#/build/${stageNo('review')}`, 'approve', 'c11', 'الأهداف المعتمدة', n('sgoals') + n('ogoals') ? String(goalsApproved) : nd, n('sgoals') + n('ogoals') ? `من ${n('sgoals') + n('ogoals')} هدفاً` : '')}
+  </div>
+  <h3 class="dash-h">${ic('init')} ${approved ? 'التنفيذ' : 'عناصر الخطة'}</h3>
+  <div class="stats dash four">
+    ${card(approved ? '#/initiatives' : `#/build/${stageNo('init')}`, 'init', 'c4', 'المبادرات', nOr(n('initiatives')))}
+    ${card(approved ? '#/activities' : `#/build/${stageNo('acts')}`, 'act', 'c5', 'الأنشطة', nOr(n('activities')), approved && n('activities') ? `مكتمل ${acts.filter((a) => a.status === 'done').length} · قيد التنفيذ ${acts.filter((a) => a.status === 'inprogress').length}` : '')}
+    ${card(approved ? '#/kpis' : `#/build/${stageNo('kpis')}`, 'kpi', 'c7', 'مؤشرات الأداء', nOr(n('kpis')), n('kpis') && approved ? `محقق ${kc('achieved')} · على المسار ${kc('ontrack')} · دون ${kc('below')}` : '')}
+    ${card(approved ? '#/ops' : `#/build/${stageNo('review')}`, 'trendUp', 'c10', 'نسبة الإنجاز الفعلية', approved && prog !== null ? fmtNum(prog, 0) + '%' : nd, approved ? (prog === null ? 'لم يبدأ تنفيذ أي نشاط بعد' : '') : 'تظهر بعد اعتماد الخطة وبدء التنفيذ')}
+  </div>
+  ${approved ? `<h3 class="dash-h">${ic('bell')} المتابعة</h3>
+  <div class="stats dash four">
+    ${card('#/activities', 'clock', lateActs + lateTasks ? 'c14' : 'c0', 'المهام والأنشطة المتأخرة', String(lateActs + lateTasks), `أنشطة ${lateActs} · مهام ${lateTasks}`)}
+    ${card('#/approvals', 'approve', pendAll ? 'c6' : 'c0', 'الاعتمادات المعلقة', String(pendAll))}
+    ${card('#/kpis', 'trendDown', kc('below') ? 'c3' : 'c0', 'المؤشرات المتعثرة', n('kpis') ? String(kc('below')) : nd, n('kpis') ? 'دون المستهدف' : '')}
+    ${card('#/improve', 'improve', openImp ? 'c8' : 'c0', 'الإجراءات المفتوحة', String(openImp), 'إجراءات تحسين لم تُغلق')}
+  </div>` : ''}
   <div class="cols3">
     <section class="panel"><h2>${ic('act')} المهام المطلوب إنجازها</h2>
       ${myActs.length + myTasks.length ? `<ul class="list">${[...myActs.map((a) => `<li><a href="#/activities?id=${a.id}">${isOverdue(a) ? chip('متأخر', 'red') : badge(a.status)} ${esc(a.name)}</a><small>حتى ${fmtShort(a.end)}</small></li>`), ...myTasks.map((t) => `<li><a href="#/activities?tab=tasks">${chip(t.status || 'جديدة', 'gray')} ${esc(t.title)}</a><small>حتى ${fmtShort(t.due)}</small></li>`)].slice(0, 8).join('')}</ul>` : empty('لا توجد مهام مسندة إليك حالياً')}
     </section>
     <section class="panel"><h2>${ic('approve')} الاعتمادات المنتظرة</h2>
       ${pend.length ? `<ul class="list">${pend.slice(0, 8).map((r) => `<li><a href="#/approvals?id=${r.id}">${chip(r.typeLabel || '', 'amber')} ${esc(r.title)}</a><small>${esc(r.submittedByName || '')} · ${fmtDate(r.submittedAt)}</small></li>`).join('')}</ul>` : empty('لا توجد طلبات بانتظار الاعتماد')}
-      ${ps === 'review' ? `<a class="btn sm primary" href="#/build/13">${ic('review')} الخطة جاهزة للمراجعة والاعتماد</a>` : ''}
     </section>
     <section class="panel"><h2>${ic('bell')} التنبيهات والمواعيد القادمة</h2>
       ${al.length ? `<ul class="list alerts">${al.slice(0, 10).map((a) => `<li class="al-${a.lvl}"><a href="${a.link}">${esc(a.t)}</a><small>${esc(a.sub)} · ${fmtDate(a.when)}</small></li>`).join('')}</ul>` : empty('لا توجد تنبيهات حالياً')}

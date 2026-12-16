@@ -1,6 +1,6 @@
 // الحسابات: التقدم، المؤشرات، اكتمال المراحل، الفحص الآلي، التنبيهات، التقويم
-import { col, byId, setting, fmtShort, todayStr, daysBetween, norm, entTitle, S, isMine, planStatus, fmtNum } from './core.js';
-import { ENT } from './schema.js';
+import { col, byId, setting, fmtShort, todayStr, daysBetween, norm, entTitle, S, isMine, planStatus, fmtNum, staleLinks } from './core.js';
+import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEPS, CHANGE_KEYS, COL_STAGE } from './schema.js';
 
 /* ---------- التقدم ---------- */
 export function actProgress(a) {
@@ -46,30 +46,69 @@ export function kpiEval(k) {
   return res;
 }
 
-/* ---------- اكتمال المراحل ---------- */
+/* ---------- اكتمال المراحل ----------
+   المرحلة «مكتملة» فقط عند استيفاء متطلباتها الأساسية؛ فتحها أو زيارتها لا يُعد إنجازاً.
+   reasons: أسباب عدم الاكتمال بصياغة يفهمها المستخدم. */
 const filled = (d, keys) => keys.every((k) => d[k] !== undefined && d[k] !== null && d[k] !== '' && !(Array.isArray(d[k]) && !d[k].length));
 const reqKeys = (c) => ENT[c].fields.filter((f) => f.req).map((f) => f.k);
-function ratioState(items, ok) { if (!items.length) return { pct: 0, st: 'empty' }; const n = items.filter(ok).length; return { pct: Math.round((n / items.length) * 100), st: n === items.length ? 'done' : 'partial' }; }
-export function stageState(n) {
-  const sch = setting('school');
-  switch (n) {
-    case 1: { const keys = ['name', 'zone', 'principal', 'stage', 'leadership', 'resources']; const k = keys.filter((x) => sch[x]).length; return { pct: Math.round((k / keys.length) * 100), st: k === keys.length ? 'done' : k ? 'partial' : 'empty' }; }
-    case 2: return ratioState(col('domains'), (d) => filled(d, ['current', 'rating']) && (d.strengths || d.improvements));
-    case 3: { const s = col('swot'); if (!s.length) return { pct: 0, st: 'empty' }; const t = ['S', 'W', 'O', 'T'].filter((x) => s.some((i) => i.type === x)).length; return { pct: t * 25, st: t === 4 ? 'done' : 'partial' }; }
-    case 4: return ratioState(col('gaps'), (d) => filled(d, reqKeys('gaps')));
-    case 5: return ratioState(col('priorities'), (d) => filled(d, ['title', 'gapIds', 'impact', 'importance', 'urgency', 'feasibility', 'diagLink']) && d.decision === 'معتمدة');
-    case 6: return ratioState(col('sgoals'), (d) => filled(d, reqKeys('sgoals')));
-    case 7: { const g = col('sgoals'); if (!col('ogoals').length) return { pct: 0, st: 'empty' }; const r = ratioState(col('ogoals'), (d) => filled(d, reqKeys('ogoals'))); const cov = g.length ? g.filter((x) => col('ogoals').some((o) => o.sgoalId === x.id)).length / g.length : 1; return { pct: Math.round(r.pct * 0.6 + cov * 40), st: r.st === 'done' && cov === 1 ? 'done' : 'partial' }; }
-    case 8: { if (!col('initiatives').length) return { pct: 0, st: 'empty' }; const r = ratioState(col('initiatives'), (d) => filled(d, reqKeys('initiatives'))); const o = col('ogoals'); const cov = o.length ? o.filter((x) => col('initiatives').some((i) => i.ogoalId === x.id)).length / o.length : 1; return { pct: Math.round(r.pct * 0.6 + cov * 40), st: r.st === 'done' && cov === 1 ? 'done' : 'partial' }; }
-    case 9: { if (!col('activities').length) return { pct: 0, st: 'empty' }; const r = ratioState(col('activities'), (d) => filled(d, reqKeys('activities'))); const i = col('initiatives'); const cov = i.length ? i.filter((x) => col('activities').some((a) => a.initiativeId === x.id)).length / i.length : 1; return { pct: Math.round(r.pct * 0.6 + cov * 40), st: r.st === 'done' && cov === 1 ? 'done' : 'partial' }; }
-    case 10: { if (!col('kpis').length) return { pct: 0, st: 'empty' }; const r = ratioState(col('kpis'), (d) => filled(d, reqKeys('kpis')) && (d.sgoalId || d.ogoalId || d.initiativeId || d.activityId)); const o = col('ogoals'); const cov = o.length ? o.filter((x) => col('kpis').some((k) => k.ogoalId === x.id)).length / o.length : 1; return { pct: Math.round(r.pct * 0.6 + cov * 40), st: r.st === 'done' && cov === 1 ? 'done' : 'partial' }; }
-    case 11: { const items = [...col('initiatives'), ...col('activities')]; return ratioState(items, (d) => d.start && d.end && d.end >= d.start); }
-    case 12: { const items = [...col('sgoals'), ...col('ogoals'), ...col('initiatives'), ...col('activities')]; return ratioState(items, (d) => d.owner && (d.followUp || d.approver)); }
-    case 13: { const ps = planStatus(); return ps === 'approved' ? { pct: 100, st: 'done' } : ps === 'review' ? { pct: 50, st: 'partial' } : { pct: 0, st: 'empty' }; }
+const reqLabels = (c, d) => ENT[c].fields.filter((f) => f.req && !filled(d, [f.k])).map((f) => f.l);
+const cnt = (n, one, many) => (n === 1 ? `${one} واحد` : n === 2 ? `${one}ان` : `${n} ${many}`);
+function itemsState(c, items, ok, { emptyMsg, cover } = {}) {
+  if (!items.length) return { pct: 0, st: 'empty', reasons: [emptyMsg || `لا توجد ${ENT[c].t} بعد`] };
+  const bad = items.filter((d) => !ok(d)); const reasons = [];
+  if (bad.length) {
+    const miss = new Set(); bad.forEach((d) => reqLabels(c, d).forEach((l) => miss.add(l)));
+    reasons.push(`${bad.length} من ${items.length} ${ENT[c].t} غير مكتملة${miss.size ? ` (ينقصها: ${[...miss].slice(0, 4).join('، ')})` : ''}`);
   }
-  return { pct: 0, st: 'empty' };
+  let pct = Math.round(((items.length - bad.length) / items.length) * 100);
+  if (cover) { const { parents, has, msg } = cover; const un = parents.filter((p) => !has(p)); if (un.length) reasons.push(`${un.length} ${msg}`); if (parents.length) pct = Math.round(pct * 0.6 + ((parents.length - un.length) / parents.length) * 40); }
+  return { pct, st: reasons.length ? 'partial' : 'done', reasons };
 }
-export function planCompletion() { let s = 0; for (let n = 1; n <= 13; n++) s += stageState(n).pct; return Math.round(s / 13); }
+const SCHOOL_REQ = [['name', 'اسم المدرسة'], ['zone', 'النطاق'], ['principal', 'مدير المدرسة'], ['stage', 'المرحلة التعليمية'], ['leadership', 'القيادة المدرسية'], ['resources', 'الموارد']];
+const STAGE_CHECK = {
+  school: () => { const sch = setting('school'); const miss = SCHOOL_REQ.filter(([k]) => !sch[k]); const k = SCHOOL_REQ.length - miss.length; const typed = ['name', 'zone', 'principal', 'leadership'].some((x) => sch[x]);
+    return { pct: Math.round((k / SCHOOL_REQ.length) * 100), st: !miss.length ? 'done' : typed ? 'partial' : 'empty', reasons: miss.length ? [`حقول مطلوبة لم تُعبأ: ${miss.map((x) => x[1]).join('، ')}`] : [] }; },
+  diag: () => { const ds = col('domains'); if (!ds.length) return { pct: 0, st: 'empty', reasons: ['لم يُضف أي مجال تشخيص بعد'] };
+    const bad = ds.filter((d) => !(filled(d, ['current', 'rating']) && (d.strengths || d.improvements)));
+    return { pct: Math.round(((ds.length - bad.length) / ds.length) * 100), st: bad.length ? 'partial' : 'done', reasons: bad.length ? [`${bad.length} من ${ds.length} مجالات ينقصها الوضع الحالي أو التقييم أو نقاط القوة/التحسين`] : [] }; },
+  swot: () => { const s = col('swot'); const T = { S: 'نقاط القوة', W: 'نقاط الضعف', O: 'الفرص', T: 'التهديدات' }; const miss = Object.keys(T).filter((x) => !s.some((i) => i.type === x));
+    return { pct: (4 - miss.length) * 25, st: !s.length ? 'empty' : miss.length ? 'partial' : 'done', reasons: miss.length ? [`لم تُضف عناصر في: ${miss.map((x) => T[x]).join('، ')}`] : [] }; },
+  gaps: () => itemsState('gaps', col('gaps'), (d) => filled(d, reqKeys('gaps')), { emptyMsg: 'لم تُحدد فجوات بعد' }),
+  prio: () => { const ps = col('priorities'); if (!ps.length) return { pct: 0, st: 'empty', reasons: ['لم تُحدد أولويات بعد'] };
+    const inc = ps.filter((d) => !filled(d, ['title', 'gapIds', 'impact', 'importance', 'urgency', 'feasibility', 'diagLink'])); const una = ps.filter((d) => d.decision !== 'معتمدة'); const r = [];
+    if (inc.length) r.push(`${inc.length} أولوية تنقصها الدرجات أو الربط بفجوة`); if (una.length) r.push(`${una.length} أولوية لم تُعتمد بعد`);
+    const ok = ps.filter((d) => !inc.includes(d) && !una.includes(d)).length; return { pct: Math.round((ok / ps.length) * 100), st: r.length ? 'partial' : 'done', reasons: r }; },
+  sgoals: () => itemsState('sgoals', col('sgoals'), (d) => filled(d, reqKeys('sgoals')), { emptyMsg: 'لم تُصغ أهداف استراتيجية بعد' }),
+  ogoals: () => itemsState('ogoals', col('ogoals'), (d) => filled(d, reqKeys('ogoals')), { emptyMsg: 'لم تُصغ أهداف تشغيلية بعد', cover: { parents: col('sgoals'), has: (x) => col('ogoals').some((o) => o.sgoalId === x.id), msg: 'هدف استراتيجي بلا أهداف تشغيلية' } }),
+  init: () => itemsState('initiatives', col('initiatives'), (d) => filled(d, reqKeys('initiatives')), { emptyMsg: 'لم تُضف مبادرات بعد', cover: { parents: col('ogoals'), has: (x) => col('initiatives').some((i) => i.ogoalId === x.id), msg: 'هدف تشغيلي بلا مبادرات' } }),
+  acts: () => itemsState('activities', col('activities'), (d) => filled(d, reqKeys('activities')), { emptyMsg: 'لم تُضف أنشطة بعد', cover: { parents: col('initiatives'), has: (x) => col('activities').some((a) => a.initiativeId === x.id), msg: 'مبادرة بلا أنشطة' } }),
+  kpis: () => itemsState('kpis', col('kpis'), (d) => filled(d, reqKeys('kpis')) && (d.sgoalId || d.ogoalId || d.initiativeId || d.activityId), { emptyMsg: 'لم تُضف مؤشرات أداء بعد', cover: { parents: col('ogoals'), has: (x) => col('kpis').some((k) => k.ogoalId === x.id), msg: 'هدف تشغيلي بلا مؤشر أداء' } }),
+  time: () => { const items = [...col('initiatives'), ...col('activities')]; if (!items.length) return { pct: 0, st: 'empty', reasons: ['أضف المبادرات والأنشطة أولاً ثم حدّد تواريخها'] };
+    const bad = items.filter((d) => !(d.start && d.end && d.end >= d.start)); const any = items.some((d) => d.start || d.end);
+    return { pct: Math.round(((items.length - bad.length) / items.length) * 100), st: !bad.length ? 'done' : any ? 'partial' : 'empty', reasons: bad.length ? [`${bad.length} من ${items.length} مبادرات وأنشطة بلا تواريخ صحيحة`] : [] }; },
+  resp: () => { const items = [...col('sgoals'), ...col('ogoals'), ...col('initiatives'), ...col('activities')]; if (!items.length) return { pct: 0, st: 'empty', reasons: ['أضف الأهداف والمبادرات والأنشطة أولاً'] };
+    const bad = items.filter((d) => !(d.owner && (d.followUp || d.approver))); const any = items.some((d) => d.owner || d.followUp || d.approver);
+    return { pct: Math.round(((items.length - bad.length) / items.length) * 100), st: !bad.length ? 'done' : any ? 'partial' : 'empty', reasons: bad.length ? [`${bad.length} من ${items.length} عناصر بلا مسؤول رئيسي أو جهة متابعة/اعتماد`] : [] }; },
+  review: () => { const ps = planStatus(); return ps === 'approved' ? { pct: 100, st: 'done', reasons: [] } : ps === 'review' ? { pct: 50, st: 'partial', reasons: ['الخطة بانتظار اعتماد مدير المدرسة'] } : { pct: 0, st: 'empty', reasons: [ps === 'revision' ? 'الخطة في دورة تعديل وتحتاج إعادة اعتماد' : 'لم تُرسل الخطة للمراجعة والاعتماد بعد'] }; },
+};
+// هل في المرحلة أي بيانات (لفتح المراحل التالية)
+const HAS_DATA = {
+  school: () => { const s = setting('school'); return !!(s.name || s.leadership || s.zone); }, diag: () => col('domains').length > 0, swot: () => col('swot').length > 0, gaps: () => col('gaps').length > 0,
+  prio: () => col('priorities').length > 0, sgoals: () => col('sgoals').length > 0, ogoals: () => col('ogoals').length > 0, init: () => col('initiatives').length > 0,
+  acts: () => col('activities').length > 0, kpis: () => col('kpis').length > 0, time: () => [...col('initiatives'), ...col('activities')].some((d) => d.start), resp: () => [...col('sgoals'), ...col('ogoals'), ...col('initiatives'), ...col('activities')].some((d) => d.owner), review: () => planStatus() !== 'none' && planStatus() !== 'building',
+};
+export function stageState(n) { const s = stageByNo(n); return s ? STAGE_CHECK[s.k]() : { pct: 0, st: 'empty', reasons: [] }; }
+export const stageHasData = (n) => { const s = stageByNo(n); return s ? HAS_DATA[s.k]() : false; };
+// قفل المرحلة: لا يُسمح ببدء مرحلة قبل وجود مدخلات المرحلة التي تغذيها (إلا إذا كانت فيها بيانات سابقاً أو الخطة معتمدة)
+export function stageLock(n) {
+  const s = stageByNo(n); if (!s || !s.needs.length) return null;
+  if (['approved', 'revision', 'review'].includes(planStatus()) || HAS_DATA[s.k]()) return null;
+  const miss = s.needs.map(stageNo).filter((m) => !stageHasData(m));
+  return miss.length ? miss : null;
+}
+// تقدم بناء الخطة = عدد المراحل المكتملة فعلياً ÷ إجمالي المراحل (آلية واحدة للوحة القيادة والمعالج)
+export function buildProgress() { const done = STAGES.filter((s) => STAGE_CHECK[s.k]().st === 'done').length; return { done, total: STAGE_COUNT, pct: Math.round((done / STAGE_COUNT) * 100) }; }
+export function planCompletion() { return buildProgress().pct; }
 export function derivedPlanStatus() {
   const ps = setting('plan').status;
   if (ps && ps !== 'none') return ps;
@@ -79,61 +118,67 @@ export function derivedPlanStatus() {
 
 /* ---------- الفحص الآلي قبل الاعتماد ---------- */
 export function reviewIssues() {
-  const I = []; const add = (sev, stage, c, d, msg, key) => I.push({ sev, stage, col: c, id: d?.id, title: d ? entTitle(c, d) : '', msg, key: key || `${c}:${d?.id || 'x'}:${msg}` });
+  const I = []; const Sdiag = stageNo('diag'), Sgaps = stageNo('gaps'), Sprio = stageNo('prio'), Ssgoals = stageNo('sgoals'), Sogoals = stageNo('ogoals'), Sinit = stageNo('init'), Sacts = stageNo('acts'), Skpis = stageNo('kpis'), Stime = stageNo('time'), Sresp = stageNo('resp');
+  const add = (sev, stage, c, d, msg, key) => I.push({ sev, stage, col: c, id: d?.id, title: d ? entTitle(c, d) : '', msg, key: key || `${c}:${d?.id || 'x'}:${msg}` });
   const sg = col('sgoals'), og = col('ogoals'), ins = col('initiatives'), acts = col('activities'), kpis = col('kpis'), gaps = col('gaps'), pr = col('priorities');
-  if (!col('domains').length) add('err', 2, 'domains', null, 'لا يوجد تشخيص لواقع المدرسة', 'no-diag');
-  if (!gaps.length) add('err', 4, 'gaps', null, 'لا توجد فجوات محددة', 'no-gaps');
-  if (!pr.length) add('err', 5, 'priorities', null, 'لا توجد أولويات استراتيجية', 'no-prio');
-  if (!sg.length) add('err', 6, 'sgoals', null, 'لا توجد أهداف استراتيجية', 'no-sg');
-  if (!kpis.length) add('err', 10, 'kpis', null, 'لا توجد مؤشرات أداء', 'no-kpi');
-  for (const g of gaps) { if (!byId('domains', g.domainId)) add('err', 4, 'gaps', g, 'الفجوة غير مرتبطة بمجال تشخيص'); if (!sg.some((s) => (s.gapIds || []).includes(g.id))) add('warn', 6, 'gaps', g, 'فجوة لا يعالجها أي هدف استراتيجي'); }
-  for (const p of pr) { if (!(p.gapIds || []).length) add('err', 5, 'priorities', p, 'الأولوية غير مرتبطة بفجوة'); if (p.decision !== 'معتمدة') add('warn', 5, 'priorities', p, 'الأولوية لم تُعتمد بعد'); if (p.decision === 'معتمدة' && !sg.some((s) => (s.priorityIds || []).includes(p.id))) add('warn', 6, 'priorities', p, 'أولوية معتمدة لا يغطيها أي هدف استراتيجي'); }
+  if (!col('domains').length) add('err', Sdiag, 'domains', null, 'لا يوجد تشخيص لواقع المدرسة', 'no-diag');
+  if (!gaps.length) add('err', Sgaps, 'gaps', null, 'لا توجد فجوات محددة', 'no-gaps');
+  if (!pr.length) add('err', Sprio, 'priorities', null, 'لا توجد أولويات استراتيجية', 'no-prio');
+  if (!sg.length) add('err', Ssgoals, 'sgoals', null, 'لا توجد أهداف استراتيجية', 'no-sg');
+  if (!kpis.length) add('err', Skpis, 'kpis', null, 'لا توجد مؤشرات أداء', 'no-kpi');
+  for (const g of gaps) { if (!byId('domains', g.domainId)) add('err', Sgaps, 'gaps', g, 'الفجوة غير مرتبطة بمجال تشخيص'); if (!sg.some((s) => (s.gapIds || []).includes(g.id))) add('warn', Ssgoals, 'gaps', g, 'فجوة لا يعالجها أي هدف استراتيجي'); }
+  for (const p of pr) { if (!(p.gapIds || []).length) add('err', Sprio, 'priorities', p, 'الأولوية غير مرتبطة بفجوة'); if (p.decision !== 'معتمدة') add('warn', Sprio, 'priorities', p, 'الأولوية لم تُعتمد بعد'); if (p.decision === 'معتمدة' && !sg.some((s) => (s.priorityIds || []).includes(p.id))) add('warn', Ssgoals, 'priorities', p, 'أولوية معتمدة لا يغطيها أي هدف استراتيجي'); }
   for (const s of sg) {
-    if (!(s.gapIds || []).length) add('err', 6, 'sgoals', s, 'الهدف غير مرتبط بفجوة');
-    if (!(s.priorityIds || []).length) add('err', 6, 'sgoals', s, 'الهدف غير مرتبط بأولوية');
-    if (!s.criterion) add('err', 6, 'sgoals', s, 'لا يوجد معيار نجاح');
-    if (!s.owner) add('err', 12, 'sgoals', s, 'لا يوجد مسؤول');
-    if (!og.some((o) => o.sgoalId === s.id)) add('err', 7, 'sgoals', s, 'هدف استراتيجي بلا أهداف تشغيلية (عنصر يتيم)');
+    if (!(s.gapIds || []).length) add('err', Ssgoals, 'sgoals', s, 'الهدف غير مرتبط بفجوة');
+    if (!(s.priorityIds || []).length) add('err', Ssgoals, 'sgoals', s, 'الهدف غير مرتبط بأولوية');
+    if (!s.criterion) add('err', Ssgoals, 'sgoals', s, 'لا يوجد معيار نجاح');
+    if (!s.owner) add('err', Sresp, 'sgoals', s, 'لا يوجد مسؤول');
+    if (!og.some((o) => o.sgoalId === s.id)) add('err', Sogoals, 'sgoals', s, 'هدف استراتيجي بلا أهداف تشغيلية (عنصر يتيم)');
   }
   for (const o of og) {
-    if (!byId('sgoals', o.sgoalId)) add('err', 7, 'ogoals', o, 'الهدف التشغيلي غير مرتبط بهدف استراتيجي');
-    if (!kpis.some((k) => k.ogoalId === o.id)) add('err', 10, 'ogoals', o, 'لا يوجد مؤشر أداء مرتبط بالهدف التشغيلي');
-    if (!o.target) add('err', 7, 'ogoals', o, 'لا يوجد مستهدف');
-    if (!o.owner) add('err', 12, 'ogoals', o, 'لا يوجد مسؤول تنفيذ');
-    if (!o.start || !o.end) add('err', 11, 'ogoals', o, 'الفترة الزمنية غير محددة');
-    if (!ins.some((i) => i.ogoalId === o.id)) add('err', 8, 'ogoals', o, 'هدف تشغيلي بلا مبادرات (عنصر يتيم)');
+    if (!byId('sgoals', o.sgoalId)) add('err', Sogoals, 'ogoals', o, 'الهدف التشغيلي غير مرتبط بهدف استراتيجي');
+    if (!kpis.some((k) => k.ogoalId === o.id)) add('err', Skpis, 'ogoals', o, 'لا يوجد مؤشر أداء مرتبط بالهدف التشغيلي');
+    if (!o.target) add('err', Sogoals, 'ogoals', o, 'لا يوجد مستهدف');
+    if (!o.owner) add('err', Sresp, 'ogoals', o, 'لا يوجد مسؤول تنفيذ');
+    if (!o.start || !o.end) add('err', Stime, 'ogoals', o, 'الفترة الزمنية غير محددة');
+    if (!ins.some((i) => i.ogoalId === o.id)) add('err', Sinit, 'ogoals', o, 'هدف تشغيلي بلا مبادرات (عنصر يتيم)');
   }
   for (const i of ins) {
-    if (!byId('ogoals', i.ogoalId)) add('err', 8, 'initiatives', i, 'المبادرة غير مرتبطة بهدف تشغيلي');
-    if (!i.owner) add('err', 12, 'initiatives', i, 'لا يوجد مسؤول للمبادرة');
-    if (!i.start || !i.end) add('err', 11, 'initiatives', i, 'الفترة الزمنية غير محددة');
-    else if (i.end < i.start) add('err', 11, 'initiatives', i, 'تاريخ النهاية قبل تاريخ البداية');
-    if (!acts.some((a) => a.initiativeId === i.id)) add('err', 9, 'initiatives', i, 'مبادرة بلا أنشطة (عنصر يتيم)');
-    if (i.requiresEvidence && !i.evidenceNotes) add('warn', 8, 'initiatives', i, 'المبادرة تتطلب أدلة دون وصف لمتطلبات التوثيق');
+    if (!byId('ogoals', i.ogoalId)) add('err', Sinit, 'initiatives', i, 'المبادرة غير مرتبطة بهدف تشغيلي');
+    if (!i.owner) add('err', Sresp, 'initiatives', i, 'لا يوجد مسؤول للمبادرة');
+    if (!i.start || !i.end) add('err', Stime, 'initiatives', i, 'الفترة الزمنية غير محددة');
+    else if (i.end < i.start) add('err', Stime, 'initiatives', i, 'تاريخ النهاية قبل تاريخ البداية');
+    if (!acts.some((a) => a.initiativeId === i.id)) add('err', Sacts, 'initiatives', i, 'مبادرة بلا أنشطة (عنصر يتيم)');
+    if (i.requiresEvidence && !i.evidenceNotes) add('warn', Sinit, 'initiatives', i, 'المبادرة تتطلب أدلة دون وصف لمتطلبات التوثيق');
   }
   for (const a of acts) {
     const p = byId('initiatives', a.initiativeId);
-    if (!p) add('err', 9, 'activities', a, 'النشاط غير مرتبط بمبادرة');
-    if (!a.owner) add('err', 12, 'activities', a, 'لا يوجد مسؤول عن التنفيذ');
-    if (!a.start || !a.end) add('err', 11, 'activities', a, 'تواريخ البداية والنهاية غير محددة');
-    else { if (a.end < a.start) add('err', 11, 'activities', a, 'تاريخ النهاية قبل تاريخ البداية'); if (p && p.start && p.end && (a.start < p.start || a.end > p.end)) add('warn', 11, 'activities', a, 'تواريخ النشاط خارج فترة المبادرة'); }
+    if (!p) add('err', Sacts, 'activities', a, 'النشاط غير مرتبط بمبادرة');
+    if (!a.owner) add('err', Sresp, 'activities', a, 'لا يوجد مسؤول عن التنفيذ');
+    if (!a.start || !a.end) add('err', Stime, 'activities', a, 'تواريخ البداية والنهاية غير محددة');
+    else { if (a.end < a.start) add('err', Stime, 'activities', a, 'تاريخ النهاية قبل تاريخ البداية'); if (p && p.start && p.end && (a.start < p.start || a.end > p.end)) add('warn', Stime, 'activities', a, 'تواريخ النشاط خارج فترة المبادرة'); }
   }
   for (const k of kpis) {
-    if (!(k.sgoalId || k.ogoalId || k.initiativeId || k.activityId)) add('err', 10, 'kpis', k, 'المؤشر غير مرتبط بأي هدف أو مبادرة أو نشاط');
-    if (k.target === null || k.target === undefined || k.target === '') add('err', 10, 'kpis', k, 'لا توجد قيمة مستهدفة');
-    if (!k.formula) add('err', 10, 'kpis', k, 'طريقة الاحتساب غير محددة');
-    if (!k.unit) add('err', 10, 'kpis', k, 'وحدة القياس غير محددة');
-    if (!k.entry) add('err', 12, 'kpis', k, 'لا يوجد مسؤول عن إدخال النتائج');
-    if (!k.direction) add('err', 10, 'kpis', k, 'نوع المؤشر (تصاعدي/تنازلي) غير محدد');
+    if (!(k.sgoalId || k.ogoalId || k.initiativeId || k.activityId)) add('err', Skpis, 'kpis', k, 'المؤشر غير مرتبط بأي هدف أو مبادرة أو نشاط');
+    if (k.target === null || k.target === undefined || k.target === '') add('err', Skpis, 'kpis', k, 'لا توجد قيمة مستهدفة');
+    if (!k.formula) add('err', Skpis, 'kpis', k, 'طريقة الاحتساب غير محددة');
+    if (!k.unit) add('err', Skpis, 'kpis', k, 'وحدة القياس غير محددة');
+    if (!k.entry) add('err', Sresp, 'kpis', k, 'لا يوجد مسؤول عن إدخال النتائج');
+    if (!k.direction) add('err', Skpis, 'kpis', k, 'نوع المؤشر (تصاعدي/تنازلي) غير محدد');
     if (k.baseline !== null && k.baseline !== undefined && k.baseline !== '' && k.target !== null && k.target !== '' && k.direction) {
-      if (k.direction === 'up' && Number(k.target) < Number(k.baseline)) add('warn', 10, 'kpis', k, 'مؤشر تصاعدي مستهدفه أقل من خط الأساس');
-      if (k.direction === 'down' && Number(k.target) > Number(k.baseline)) add('warn', 10, 'kpis', k, 'مؤشر تنازلي مستهدفه أعلى من خط الأساس');
+      if (k.direction === 'up' && Number(k.target) < Number(k.baseline)) add('warn', Skpis, 'kpis', k, 'مؤشر تصاعدي مستهدفه أقل من خط الأساس');
+      if (k.direction === 'down' && Number(k.target) > Number(k.baseline)) add('warn', Skpis, 'kpis', k, 'مؤشر تنازلي مستهدفه أعلى من خط الأساس');
     }
   }
+  for (const p of pr) if (!p.owner && p.decision === 'معتمدة') add('warn', Sprio, 'priorities', p, 'أولوية معتمدة بلا جهة مسؤولة');
+  // عناصر تابعة لعنصر سابق عُدّل بعد آخر مراجعة لها
+  for (const x of staleLinks()) add('warn', stageNo(COL_STAGE[x.c]), x.c, x.d, `عُدّل «${entTitle(x.pc, x.p)}» بعد آخر مراجعة لهذا العنصر — تحقق من توافقه`, `stale:${x.c}:${x.d.id}:${x.p.changedAt}`);
+  // المراحل التي لم تستوف متطلباتها
+  for (const st of STAGES) { if (st.k === 'review') continue; const r = STAGE_CHECK[st.k](); if (r.st !== 'done') add('warn', st.n, null, null, `المرحلة ${st.n} «${st.t}» لم تستوف متطلباتها: ${r.reasons.join('؛ ')}`, `stage:${st.k}`); }
   // التكرار
-  const dup = (c, key) => { const m = new Map(); for (const d of col(c)) { const n = norm(d[key]); if (!n) continue; if (m.has(n)) add('warn', 0, c, d, `تكرار محتمل مع «${entTitle(c, m.get(n))}»`); else m.set(n, d); } };
+  const dup = (c, key) => { const m = new Map(); for (const d of col(c)) { const n = norm(d[key]); if (!n) continue; if (m.has(n)) add('warn', stageNo(COL_STAGE[c]), c, d, `تكرار محتمل مع «${entTitle(c, m.get(n))}»`); else m.set(n, d); } };
   dup('sgoals', 'text'); dup('ogoals', 'desc'); dup('initiatives', 'name'); dup('activities', 'name'); dup('kpis', 'name'); dup('gaps', 'gap');
-  const codes = new Map(); for (const c of ['sgoals', 'ogoals', 'initiatives', 'activities', 'kpis']) for (const d of col(c)) if (d.code) { if (codes.has(d.code)) add('err', 0, c, d, `الرمز ${d.code} مستخدم لعنصر آخر`); else codes.set(d.code, d); }
+  const codes = new Map(); for (const c of ['sgoals', 'ogoals', 'initiatives', 'activities', 'kpis']) for (const d of col(c)) if (d.code) { if (codes.has(d.code)) add('err', stageNo(COL_STAGE[c]), c, d, `الرمز ${d.code} مستخدم لعنصر آخر`); else codes.set(d.code, d); }
   return I;
 }
 

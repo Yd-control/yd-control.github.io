@@ -1,20 +1,20 @@
 // المساعد الذكي: اتصال مباشر بـ Claude (عند إعداد المفتاح) أو النسخ إلى Claude — يقترح ولا يعتمد شيئاً تلقائياً
 import { S, col, byId, setting, esc, nl2br, ic, toast, modal, chip, sortBy, save, editEntity, canEdit, can, entTitle, refLabel, nowISO, audit, nextCode, isP } from './core.js';
-import { ENT, SWOT_T, SCHOOL } from './schema.js';
+import { ENT, SWOT_T, SCHOOL, stageByNo } from './schema.js';
 import { reviewIssues, kpiEval } from './calc.js';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 const TASKS = {
-  2: [['diag', 'تحليل بيانات التشخيص واكتشاف ما ينقصها', null]],
-  3: [['swot', 'اقتراح عناصر SWOT من بيانات التشخيص', 'swot']],
-  4: [['gaps', 'تحديد الفجوات المحتملة من التشخيص وSWOT', 'gaps']],
-  5: [['priorities', 'اقتراح الأولويات الاستراتيجية وتقييمها', 'priorities']],
-  6: [['sgoals', 'اقتراح أهداف استراتيجية مرتبطة بالأولويات والفجوات', 'sgoals'], ['sgoals_fix', 'تحسين صياغة الأهداف الاستراتيجية الحالية', 'sgoals']],
-  7: [['ogoals', 'اقتراح أهداف تشغيلية منبثقة من الأهداف الاستراتيجية', 'ogoals'], ['ogoals_fix', 'تحسين صياغة الأهداف التشغيلية الحالية', 'ogoals']],
-  8: [['initiatives', 'اقتراح مبادرات للأهداف التشغيلية', 'initiatives']],
-  9: [['activities', 'اقتراح أنشطة وإجراءات للمبادرات', 'activities']],
-  10: [['kpis', 'اقتراح مؤشرات أداء قابلة للقياس', 'kpis']],
-  13: [['review', 'مراجعة الترابط بين عناصر الخطة وكشف التكرار والتعارض', null]],
+  diag: [['diag', 'تحليل بيانات التشخيص واكتشاف ما ينقصها', null]],
+  swot: [['swot', 'اقتراح عناصر SWOT من بيانات التشخيص', 'swot']],
+  gaps: [['gaps', 'تحديد الفجوات المحتملة من التشخيص وSWOT', 'gaps']],
+  prio: [['priorities', 'اقتراح الأولويات الاستراتيجية وتقييمها', 'priorities']],
+  sgoals: [['sgoals', 'اقتراح أهداف استراتيجية مرتبطة بالأولويات والفجوات', 'sgoals'], ['sgoals_fix', 'تحسين صياغة الأهداف الاستراتيجية الحالية', 'sgoals']],
+  ogoals: [['ogoals', 'اقتراح أهداف تشغيلية منبثقة من الأهداف الاستراتيجية', 'ogoals'], ['ogoals_fix', 'تحسين صياغة الأهداف التشغيلية الحالية', 'ogoals']],
+  init: [['initiatives', 'اقتراح مبادرات للأهداف التشغيلية', 'initiatives']],
+  acts: [['activities', 'اقتراح أنشطة وإجراءات للمبادرات', 'activities']],
+  kpis: [['kpis', 'اقتراح مؤشرات أداء قابلة للقياس', 'kpis']],
+  review: [['review', 'مراجعة الترابط بين عناصر الخطة وكشف التكرار والتعارض', null]],
   improve: [['improve', 'اقتراح إجراءات تحسين للتعثر الحالي', 'improvements']],
   summary: [['summary', 'تلخيص نتائج الخطة والتنفيذ', null]],
 };
@@ -80,6 +80,7 @@ async function callClaude(sys, user) {
 }
 
 export function openAssistant(stage, extra) {
+  if (typeof stage === 'number') stage = stageByNo(stage)?.k;
   const tasks = TASKS[stage] || TASKS.summary;
   const aiOn = setting('ai').enabled && can('useAI');
   const body = document.createElement('div');

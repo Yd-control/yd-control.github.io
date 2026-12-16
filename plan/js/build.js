@@ -1,46 +1,124 @@
-// معالج بناء الخطة التشغيلية (13 مرحلة)
-import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm } from './core.js';
-import { ENT, STAGES, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js';
-import { stageState, planCompletion, derivedPlanStatus, reviewIssues, kpiEval } from './calc.js';
+// معالج بناء الخطة التشغيلية — عدد المراحل وترتيبها وعناوينها من STAGES في schema.js فقط
+import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm, waitSaves } from './core.js';
+import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js';
+import { stageState, stageLock, buildProgress, derivedPlanStatus, reviewIssues, kpiEval, overallProgress } from './calc.js';
 import { renderCalendar } from './calendar.js';
 import { openAssistant } from './assistant.js';
 
-const stIcon = { done: 'check', partial: 'clock', empty: 'minus' };
+const flushers = new Set(); // حفظ مؤجل (مثل نموذج تعريف المدرسة) يُنفَّذ قبل مغادرة المرحلة
+const canBuild = () => (can('editPlan') && !['review', 'approved'].includes(planStatus())) || isP();
 
 export function buildView(main, r) {
-  const n = Math.min(13, Math.max(0, parseInt(r.sub || '0', 10) || 0));
-  const comp = planCompletion(); const ps = derivedPlanStatus();
+  const n = Math.min(STAGE_COUNT, Math.max(0, parseInt(r.sub || '0', 10) || 0));
+  const bp = buildProgress(); const ps = derivedPlanStatus();
+  flushers.clear();
   main.innerHTML = `
-  <section class="hero slim"><div><h1>${ic('build')} معالج بناء الخطة التشغيلية</h1><p>ابنِ الخطة خطوة بخطوة: كل مرحلة تُبنى على ما قبلها، والحفظ تلقائي، ويمكنك العودة إلى أي مرحلة في أي وقت.</p></div>
-  <div class="hero-status">${badge(ps, PLAN_STATUS)}<div class="ring" style="--p:${comp}"><b>${comp}%</b><small>اكتمال</small></div></div></section>
+  <section class="hero slim"><div><h1>${ic('build')} معالج بناء الخطة التشغيلية</h1><p>${STAGE_COUNT} مرحلة مترابطة: مخرجات كل مرحلة تغذي المرحلة التي تليها، والحفظ تلقائي، ويمكنك الرجوع إلى أي مرحلة سابقة دون فقدان البيانات.</p></div>
+  <div class="hero-status">${badge(ps, PLAN_STATUS)}<div class="ring" style="--p:${bp.pct}"><b>${bp.pct}%</b><small>${bp.done} من ${bp.total}</small></div></div></section>
   <div class="wizard">
-    <ol class="stepper">${STAGES.map((s) => { const st = stageState(s.n); return `<li class="${s.n === n ? 'on' : ''} st-${st.st}"><a href="#/build/${s.n}"><span class="num">${s.n}</span><span class="t">${s.t}</span><span class="pc">${st.pct}%</span><i>${ic(stIcon[st.st])}</i></a></li>`; }).join('')}</ol>
+    <div class="stepper-wrap">
+      <ol class="stepper" id="stepper">${STAGES.map((s) => stepItem(s, n)).join('')}</ol>
+      ${n ? `<div class="stage-cur"><span class="num">${n}</span><b>${esc(stageByNo(n).t)}</b><small>المرحلة ${n} من ${STAGE_COUNT}</small></div>` : ''}
+      <div class="step-legend"><span><i class="lg on"></i>الحالية</span><span><i class="lg done">${ic('check')}</i>مكتملة</span><span><i class="lg partial">!</i>تحتاج استكمال</span><span><i class="lg empty"></i>لم تبدأ</span><span><i class="lg lock">${ic('lock')}</i>مقفلة</span></div>
+    </div>
     <div class="stage" id="stage"></div>
   </div>`;
+  const cur = main.querySelector('.stepper li.on'); if (cur) requestAnimationFrame(() => { const sp = main.querySelector('#stepper'); if (sp.scrollWidth > sp.clientWidth) sp.scrollLeft = cur.offsetLeft - sp.clientWidth / 2 + cur.offsetWidth / 2; });
   const box = main.querySelector('#stage');
-  if (!n) return intro(box);
-  const s = STAGES[n - 1];
-  box.innerHTML = `<header class="stage-h"><span class="tile c${(n % 15) + 1}">${ic(s.ic)}</span><div><small>المرحلة ${n} من 13</small><h2>${s.t}</h2><p>${s.d}</p></div>
-    ${aiStages.includes(n) ? `<button class="btn ai" data-ai="${n}">${ic('bot')} المساعد الذكي</button>` : ''}</header><div class="stage-b"></div>
-    <footer class="stage-nav">${n > 1 ? `<a class="btn" href="#/build/${n - 1}">${ic('right')} المرحلة السابقة</a>` : '<span></span>'}${n < 13 ? `<a class="btn primary" href="#/build/${n + 1}">المرحلة التالية ${ic('left')}</a>` : ''}</footer>`;
+  if (!n) { wireNav(main.querySelector('#stepper')); return intro(box); }
+  const s = stageByNo(n); const st = stageState(n); const lock = stageLock(n);
+  box.innerHTML = `<header class="stage-h"><span class="tile c${(n % 15) + 1}">${ic(s.ic)}</span><div><small>المرحلة ${n} من ${STAGE_COUNT}</small><h2>${s.t}</h2><p>${s.d}</p></div>
+    ${!lock && aiStages.includes(s.k) && can('useAI') ? `<button class="btn ai" data-ai="${n}">${ic('bot')} المساعد الذكي</button>` : ''}</header>
+    ${lock ? '' : stageStatusNote(st)}
+    <div class="stage-b"></div>
+    <footer class="stage-nav">${n > 1 ? `<a class="btn" href="#/build/${n - 1}" data-nav>${ic('right')} السابق</a>` : '<a class="btn" href="#/build" data-nav>' + ic('right') + ' المقدمة</a>'}
+      <span class="nav-mid">${n} / ${STAGE_COUNT}</span>
+      ${n < STAGE_COUNT ? `<a class="btn primary" href="#/build/${n + 1}" data-nav data-next>حفظ ومتابعة ${ic('left')}</a>` : '<span></span>'}</footer>`;
+  wireNav(box); wireNav(main.querySelector('#stepper'));
   const b = box.querySelector('.stage-b');
+  if (lock) { b.innerHTML = `<div class="gate">${ic('lock')}<h2>هذه المرحلة تعتمد على مخرجات مرحلة سابقة</h2><p class="muted">لا يمكن بدء «${esc(s.t)}» قبل إدخال بيانات ${lock.map((m) => `المرحلة ${m} «${esc(stageByNo(m).t)}»`).join(' و')}، لأن عناصرها تُبنى عليها وتُربط بها.</p><div class="btns" style="justify-content:center">${lock.map((m) => `<a class="btn primary" href="#/build/${m}">${ic('right')} الانتقال إلى المرحلة ${m}</a>`).join('')}</div></div>`; return; }
   const ai = box.querySelector('[data-ai]'); if (ai) ai.onclick = () => openAssistant(n);
   if (planStatus() === 'review' && !isP()) b.insertAdjacentHTML('beforebegin', `<div class="note warn">${ic('lock')} الخطة الآن قيد مراجعة المدير؛ التعديل متوقف حتى تُعاد أو تُعتمد.</div>`);
-  if (planStatus() === 'approved' && n < 13) b.insertAdjacentHTML('beforebegin', `<div class="note ok">${ic('shield')} الخطة معتمدة. عناصرها مثبتة في النسخة المعتمدة، وأي تعديل عليها يتم من المدير ويُسجل في سجل التدقيق. ${isP() ? 'لفتح دورة تعديل رسمية استخدم «فتح تعديل الخطة» في المرحلة 13.' : ''}</div>`);
-  STAGE_FN[n](b);
+  if (planStatus() === 'approved' && s.k !== 'review') b.insertAdjacentHTML('beforebegin', `<div class="note ok">${ic('shield')} الخطة معتمدة. عناصرها مثبتة في النسخة المعتمدة، وأي تعديل عليها يتم من المدير ويُسجل في سجل التدقيق. ${isP() ? `لفتح دورة تعديل رسمية استخدم «فتح تعديل الخطة» في المرحلة ${stageNo('review')}.` : ''}</div>`);
+  STAGE_FN[s.k](b);
+  const fd = FEEDS[s.k] && canBuild() ? feedPanel(s.k) : ''; if (fd) { b.insertAdjacentHTML('afterbegin', fd); wireFeed(b); }
 }
-const aiStages = [2, 3, 4, 5, 6, 7, 8, 9, 10, 13];
+const aiStages = ['diag', 'swot', 'gaps', 'prio', 'sgoals', 'ogoals', 'init', 'acts', 'kpis', 'review'];
+
+function stepItem(s, n) {
+  const st = stageState(s.n); const lock = stageLock(s.n);
+  const cls = [s.n === n ? 'on' : '', lock ? 'locked' : 'st-' + st.st].join(' ');
+  const mark = lock ? ic('lock') : st.st === 'done' ? ic('check') : st.st === 'partial' ? '!' : '';
+  const tip = `المرحلة ${s.n}: ${s.t} — ${lock ? 'مقفلة حتى إدخال بيانات المرحلة السابقة' : st.st === 'done' ? 'مكتملة' : st.st === 'partial' ? 'تحتاج استكمال: ' + st.reasons.join('؛ ') : 'لم تبدأ'}`;
+  return `<li class="${cls}"><a href="#/build/${s.n}" data-nav title="${esc(tip)}" aria-label="${esc(tip)}"><span class="num">${s.n}${mark ? `<i class="mk">${mark}</i>` : ''}</span><span class="t">${s.t}</span><span class="pc">${st.pct}%</span></a></li>`;
+}
+function stageStatusNote(st) {
+  if (st.st === 'done') return `<div class="stage-st ok">${ic('check')} <b>المرحلة مكتملة</b> — استوفت متطلباتها الأساسية.</div>`;
+  return `<div class="stage-st s-${st.st}">${ic(st.st === 'partial' ? 'alert' : 'info')}<div><b>${st.st === 'partial' ? 'لماذا لم تكتمل هذه المرحلة؟' : 'لم تبدأ هذه المرحلة بعد'}</b><ul>${st.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div><span class="stage-pc">${st.pct}%</span></div>`;
+}
+// الانتقال بين المراحل: يُحفظ أي تعديل معلق أولاً، ولا يتم الانتقال عند فشل الحفظ
+function wireNav(root) {
+  root.querySelectorAll('[data-nav]').forEach((a) => (a.onclick = async (e) => {
+    if (!flushers.size && !document.querySelector('#saveInd.busy,#saveInd.off')) return;
+    e.preventDefault(); const href = a.getAttribute('href');
+    flushers.forEach((f) => f()); a.classList.add('busy');
+    const r = await waitSaves(); a.classList.remove('busy');
+    if (!r.ok) return toast('تعذر حفظ آخر التعديلات؛ تحقق من الاتصال أو الصلاحية ثم أعد المحاولة', 'err');
+    if (r.queued) toast('حُفظت التعديلات على الجهاز وسترفع تلقائياً عند عودة الاتصال', 'info');
+    location.hash = href;
+  }));
+}
 
 function intro(box) {
-  const ps = derivedPlanStatus();
+  const ps = derivedPlanStatus(); const bp = buildProgress(); const fo = firstOpen();
   box.innerHTML = `<div class="intro">
     <h2>${ic('build')} مرحباً بك في معالج بناء الخطة</h2>
-    <p>لا توجد خطة تشغيلية جاهزة مسبقاً؛ سيساعدك هذا المعالج على بنائها من صفحة فارغة اعتماداً على بيانات مدرستك الفعلية، ثم تحويلها بعد الاعتماد إلى منظومة تنفيذ ومتابعة.</p>
-    <div class="flow">${['التشخيص', 'SWOT', 'الفجوات', 'الأولويات', 'الأهداف', 'المبادرات والأنشطة', 'المؤشرات', 'الزمن والمسؤوليات', 'المراجعة والاعتماد'].map((x, i) => `<span>${i + 1}. ${x}</span>`).join(ic('left'))}</div>
-    <ul class="ticks"><li>${ic('check')} الحفظ تلقائي عند كل تعديل، ولا تُفقد البيانات عند إغلاق التطبيق.</li><li>${ic('check')} كل عنصر يُربط بما ينبثق منه: الفجوة بالمجال، والهدف بالفجوة والأولوية، وهكذا حتى النشاط والمؤشر.</li><li>${ic('check')} المساعد الذكي يقترح ولا يعتمد شيئاً تلقائياً؛ أنت تقبل أو تعدّل أو ترفض.</li><li>${ic('check')} لا يعرض التطبيق أرقاماً افتراضية؛ ما لا تدخله يظهر «لا توجد بيانات بعد».</li></ul>
-    <a class="btn primary lg" href="#/build/${firstOpen()}">${ps === 'none' ? 'ابدأ المرحلة 1: تعريف المدرسة' : `تابع من المرحلة ${firstOpen()}`} ${ic('left')}</a></div>`;
+    <p>يتكون المعالج من ${STAGE_COUNT} مرحلة مترابطة. لا توجد خطة جاهزة مسبقاً؛ تُبنى الخطة اعتماداً على بيانات مدرستك الفعلية، ثم تتحول بعد الاعتماد إلى منظومة تنفيذ ومتابعة.</p>
+    <div class="intro-prog"><b>${bp.done} من ${bp.total} مرحلة مكتملة</b><div class="pbar"><span style="width:${bp.pct}%"></span><b>${bp.pct}%</b></div></div>
+    <ol class="flow-all">${STAGES.map((s) => { const st = stageState(s.n); return `<li class="st-${stageLock(s.n) ? 'locked' : st.st}"><a href="#/build/${s.n}"><span class="num">${s.n}</span><span>${s.t}</span></a></li>`; }).join('')}</ol>
+    <ul class="ticks"><li>${ic('check')} الحفظ تلقائي عند كل تعديل، ويظهر مؤشر الحفظ أعلى الشاشة، ولا تُفقد البيانات عند إغلاق التطبيق.</li><li>${ic('check')} كل مرحلة تقترح عليك عناصر من مخرجات المرحلة السابقة: الضعف ← فجوة ← أولوية ← هدف ← هدف تشغيلي ← مبادرة ← نشاط ← مؤشر.</li><li>${ic('check')} المرحلة لا تُحسب مكتملة بمجرد فتحها؛ تكتمل عند استيفاء متطلباتها، وتظهر أسباب عدم الاكتمال داخلها.</li><li>${ic('check')} المساعد الذكي يقترح ولا يعتمد شيئاً تلقائياً؛ أنت تقبل أو تعدّل أو ترفض.</li></ul>
+    <a class="btn primary lg" href="#/build/${fo}">${ps === 'none' ? `ابدأ المرحلة 1: ${STAGES[0].t}` : `تابع من المرحلة ${fo}: ${stageByNo(fo).t}`} ${ic('left')}</a></div>`;
 }
-const firstOpen = () => { for (let n = 1; n <= 13; n++) if (stageState(n).st !== 'done') return n; return 13; };
+export const firstOpen = () => { for (const s of STAGES) if (stageState(s.n).st !== 'done') return s.n; return STAGE_COUNT; };
+
+/* ---------- تغذية المراحل: اقتراحات من مخرجات المرحلة السابقة ---------- */
+const dismissed = () => new Set(setting('plan').feedDismissed || []);
+const firstLine = (t) => String(t || '').split(/\n/)[0].slice(0, 120);
+const lines = (t) => String(t || '').split(/\n+/).map((x) => x.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean);
+const FEEDS = {
+  swot: () => { const ex = new Set(col('swot').map((x) => x.type + '|' + x.domainId + '|' + x.text.trim())); const out = [];
+    for (const d of sortBy(col('domains'))) for (const [k, t] of [['strengths', 'S'], ['improvements', 'W']]) for (const l of lines(d[k])) if (!ex.has(t + '|' + d.id + '|' + l)) out.push({ key: `swot:${d.id}:${t}:${l}`, text: l, src: [d.name, t === 'S' ? 'نقطة قوة' : 'نقطة ضعف'], c: 'swot', preset: { type: t, text: l, domainId: d.id, evidence: d.evidence || '', fromDiagnosis: true } });
+    return { from: 'diag', items: out }; },
+  gaps: () => ({ from: 'swot', items: col('swot').filter((x) => x.type === 'W' && !col('gaps').some((g) => (g.swotIds || []).includes(x.id))).map((w) => ({ key: `gap:${w.id}`, text: w.text, src: [byId('domains', w.domainId)?.name, 'نقطة ضعف'], c: 'gaps', preset: { domainId: w.domainId, swotIds: [w.id], current: w.text, evidence: w.evidence || '' } })) }),
+  prio: () => ({ from: 'gaps', items: sortBy(col('gaps')).filter((g) => !col('priorities').some((p) => (p.gapIds || []).includes(g.id))).map((g) => ({ key: `prio:${g.id}`, text: g.gap || g.current, src: [g.code, byId('domains', g.domainId)?.name], c: 'priorities', preset: { title: firstLine(g.gap || g.current), gapIds: [g.id], domainId: g.domainId } })) }),
+  sgoals: () => { const pr = sortBy(col('priorities')); const ap = pr.filter((p) => p.decision === 'معتمدة'); const base = ap.length ? ap : pr;
+    return { from: 'prio', note: ap.length ? '' : 'لم تُعتمد أولويات بعد؛ الاقتراحات من الأولويات المقترحة.', items: base.filter((p) => !col('sgoals').some((g) => (g.priorityIds || []).includes(p.id))).map((p) => ({ key: `sg:${p.id}`, text: p.title, src: [p.code, p.decision || 'مقترحة'], c: 'sgoals', preset: { priorityIds: [p.id], gapIds: p.gapIds || [], domainId: p.domainId, text: `تحسين ${firstLine(p.title)}` } })) }; },
+  ogoals: () => ({ from: 'sgoals', items: sortBy(col('sgoals')).filter((g) => !col('ogoals').some((o) => o.sgoalId === g.id)).map((g) => ({ key: `og:${g.id}`, text: g.text, src: [g.code, 'هدف استراتيجي بلا أهداف تشغيلية'], c: 'ogoals', preset: { sgoalId: g.id } })) }),
+  init: () => ({ from: 'ogoals', items: sortBy(col('ogoals')).filter((o) => !col('initiatives').some((i) => i.ogoalId === o.id)).map((o) => ({ key: `in:${o.id}`, text: o.desc, src: [o.code, 'هدف تشغيلي بلا مبادرات'], c: 'initiatives', preset: { ogoalId: o.id, start: o.start, end: o.end } })) }),
+  acts: () => ({ from: 'init', items: sortBy(col('initiatives')).filter((i) => !col('activities').some((a) => a.initiativeId === i.id)).map((i) => ({ key: `ac:${i.id}`, text: i.name, src: [i.code, 'مبادرة بلا أنشطة'], c: 'activities', preset: { initiativeId: i.id, start: i.start, end: i.end } })) }),
+  kpis: () => ({ from: 'ogoals', items: sortBy(col('ogoals')).filter((o) => !col('kpis').some((k) => k.ogoalId === o.id)).map((o) => { const t = parseFloat(String(o.target || '').replace(/[^\d.]/g, '')); return { key: `kp:${o.id}`, text: o.desc, src: [o.code, o.target ? 'المستهدف: ' + o.target : 'هدف تشغيلي بلا مؤشر'], c: 'kpis', preset: { ogoalId: o.id, name: o.indicator || '', direction: 'up', ...(isNaN(t) ? {} : { target: t }) } }; }) }),
+  time: () => ({ from: 'acts', items: [...sortBy(col('initiatives')).map((d) => ['initiatives', d]), ...sortBy(col('activities')).map((d) => ['activities', d])].filter(([, d]) => !(d.start && d.end)).map(([c, d]) => ({ key: `tm:${d.id}`, text: entTitle(c, d), src: [d.code, ENT[c].one, 'بلا تواريخ'], c, id: d.id, opts: { fields: ['start', 'end'], title: 'تحديد الفترة الزمنية' }, act: 'تحديد التواريخ' })) }),
+  resp: () => ({ from: 'kpis', items: [['sgoals'], ['ogoals'], ['initiatives'], ['activities']].flatMap(([c]) => sortBy(col(c)).map((d) => [c, d])).filter(([, d]) => !d.owner).map(([c, d]) => ({ key: `rs:${d.id}`, text: entTitle(c, d), src: [d.code, ENT[c].one, 'بلا مسؤول'], c, id: d.id, opts: { fields: ['owner', 'execTeam', 'followUp', 'approver', 'resHuman', 'resMaterial', 'resTech'], title: 'المسؤوليات والموارد' }, act: 'تحديد المسؤول' })) }),
+};
+function feedPanel(k) {
+  const f = FEEDS[k](); const dis = dismissed(); const items = f.items.filter((x) => !dis.has(x.key)); const hid = f.items.length - items.length;
+  if (!items.length && !hid) return '';
+  const src = stageByNo(stageNo(f.from));
+  const li = (x) => `<li data-fk="${esc(x.key)}"><div><span>${esc(firstLine(x.text) || '—')}</span><small>${x.src.filter(Boolean).map((t) => esc(t)).join(' · ')}</small></div>
+    <button class="btn sm primary" data-facc>${ic(x.id ? 'edit' : 'plus')} ${x.act || 'قبول وتعديل'}</button>${x.id ? '' : `<button class="btn sm ghost" data-fdis title="تجاهل هذا الاقتراح">${ic('x')} تجاهل</button>`}</li>`;
+  return `<section class="panel feed"><div class="ph"><h3>${ic('link')} مدخلات من المرحلة ${src.n} «${esc(src.t)}» <span class="badge b-violet">${items.length}</span></h3>${hid ? `<button class="lnk small" data-fres>إظهار ${hid} اقتراح تم تجاهله</button>` : ''}</div>
+    <p class="muted small">${f.note ? esc(f.note) + ' ' : ''}اقتراحات مبنية على ما أدخلته في المرحلة السابقة. «قبول وتعديل» يفتح النموذج معبأً بالروابط لتراجعه قبل الحفظ، ولا يُحفظ شيء دون تأكيدك.</p>
+    ${items.length ? `<ul class="feed-list">${items.slice(0, 6).map(li).join('')}</ul>${items.length > 6 ? `<details class="sub"><summary>عرض بقية الاقتراحات (${items.length - 6})</summary><ul class="feed-list">${items.slice(6).map(li).join('')}</ul></details>` : ''}` : '<p class="muted small">لا توجد اقتراحات جديدة.</p>'}</section>`;
+}
+function wireFeed(b) {
+  const k = stageByNo(Number((location.hash.match(/build\/(\d+)/) || [])[1])).k; const all = FEEDS[k]().items;
+  b.querySelectorAll('.feed-list li').forEach((el) => {
+    const x = all.find((i) => i.key === el.dataset.fk); if (!x) return;
+    el.querySelector('[data-facc]').onclick = () => (x.id ? editEntity(x.c, x.id, {}, x.opts) : editEntity(x.c, null, x.preset));
+    const d = el.querySelector('[data-fdis]'); if (d) d.onclick = async () => { await S.backend.set('settings/plan', { feedDismissed: [...dismissed(), x.key] }); };
+  });
+  const r = b.querySelector('[data-fres]'); if (r) r.onclick = async () => { const keys = new Set(all.map((i) => i.key)); await S.backend.set('settings/plan', { feedDismissed: [...dismissed()].filter((x) => !keys.has(x)) }); };
+}
 
 /* ---------- قوائم الكيانات المشتركة ---------- */
 const STRUCT_LINKS = {
@@ -113,7 +191,8 @@ function stage1(b) {
   if (!sch.stage) fixed.stage = 'الحلقة الثالثة'; if (!sch.gender) fixed.gender = 'بنين';
   if (ed && Object.entries(fixed).some(([k, v]) => sch[k] !== v)) S.backend.set('settings/school', fixed).catch(() => {});
   if (!ed) f.querySelectorAll('input,textarea,select').forEach((x) => (x.disabled = true));
-  else wireForm(f, debounce(async () => { st.textContent = 'جارٍ الحفظ…'; await S.backend.set('settings/school', { ...readForm(f, SCHOOL_FIELDS), updatedAt: nowISO(), updatedByName: S.me.name }); audit('تعديل', 'settings', 'school', 'بيانات المدرسة'); st.innerHTML = ic('check') + ' حُفظ تلقائياً'; }, 900));
+  else { const auto = debounce(async () => { st.textContent = 'جارٍ الحفظ…'; try { await S.backend.set('settings/school', { ...readForm(f, SCHOOL_FIELDS), updatedAt: nowISO(), updatedByName: S.me.name }); audit('تعديل', 'settings', 'school', 'بيانات المدرسة'); st.innerHTML = ic('check') + ' حُفظ تلقائياً'; } catch (e) { st.innerHTML = `<span class="warn">${ic('alert')} تعذر الحفظ: ${esc(e.message)}</span>`; } }, 900);
+    wireForm(f, auto); flushers.add(() => auto.flush()); }
   wireCards(b); wireAdds(b);
 }
 
@@ -147,11 +226,9 @@ function stage3(b) {
 
 /* ---------- المرحلة 4 ---------- */
 function stage4(b) {
-  const gs = sortBy(col('gaps')); const weak = col('swot').filter((x) => x.type === 'W' && !col('gaps').some((g) => (g.swotIds || []).includes(x.id)));
+  const gs = sortBy(col('gaps'));
   b.innerHTML = `<div class="toolbar">${addBtn('gaps')}</div>
-  ${weak.length && can('editPlan') ? `<details class="sub"><summary>${ic('gap')} نقاط ضعف لم تتحول إلى فجوات بعد (${weak.length})</summary><ul class="list">${weak.map((w) => `<li><span>${esc(w.text)} ${byId('domains', w.domainId) ? chip(byId('domains', w.domainId).name, 'violet') : ''}</span><button class="btn sm" data-tog="${w.id}">${ic('plus')} تحويل إلى فجوة</button></li>`).join('')}</ul></details>` : ''}
   ${entityCards('gaps', gs, { sub: (d) => `<div class="gapline"><span><small>الحالي</small>${esc(d.current || '—')}</span>${ic('left')}<span><small>المستهدف</small>${esc(d.target || '—')}</span></div>` })}`;
-  b.querySelectorAll('[data-tog]').forEach((x) => (x.onclick = () => { const w = byId('swot', x.dataset.tog); editEntity('gaps', null, { domainId: w.domainId, swotIds: [w.id], current: w.text, evidence: w.evidence || '' }); }));
   wireCards(b); wireAdds(b);
 }
 
@@ -177,7 +254,7 @@ function stage6(b) {
 function grouped(b, c, parentCol, key, intro) {
   const parents = sortBy(col(parentCol));
   const orphans = col(c).filter((x) => !byId(parentCol, x[key]));
-  b.innerHTML = (intro ? `<div class="note">${ic('info')} ${intro}</div>` : '') + (parents.length ? parents.map((p) => `<section class="group"><header><code>${esc(p.code || '')}</code><b>${esc(p[MAIN_TEXT[parentCol]] || '')}</b>${addBtn(c, { [key]: p.id }, 'إضافة ' + ENT[c].one)}</header>${entityCards(c, sortBy(col(c).filter((x) => x[key] === p.id)))}</section>`).join('') : empty(`أضف ${ENT[parentCol].t} أولاً`, `<a class="btn sm" href="#/build/${{ sgoals: 6, ogoals: 7, initiatives: 8 }[parentCol]}">انتقل إلى المرحلة ${{ sgoals: 6, ogoals: 7, initiatives: 8 }[parentCol]}</a>`))
+  b.innerHTML = (intro ? `<div class="note">${ic('info')} ${intro}</div>` : '') + (parents.length ? parents.map((p) => `<section class="group"><header><code>${esc(p.code || '')}</code><b>${esc(p[MAIN_TEXT[parentCol]] || '')}</b>${addBtn(c, { [key]: p.id }, 'إضافة ' + ENT[c].one)}</header>${entityCards(c, sortBy(col(c).filter((x) => x[key] === p.id)))}</section>`).join('') : empty(`أضف ${ENT[parentCol].t} أولاً`, `<a class="btn sm" href="#/build/${stageNo({ sgoals: 'sgoals', ogoals: 'ogoals', initiatives: 'init' }[parentCol])}">انتقل إلى المرحلة ${stageNo({ sgoals: 'sgoals', ogoals: 'ogoals', initiatives: 'init' }[parentCol])}</a>`))
     + (orphans.length ? `<section class="group orphan"><header>${ic('alert')}<b>عناصر غير مرتبطة (يتيمة)</b></header>${entityCards(c, orphans)}</section>` : '');
   wireCards(b); wireAdds(b);
 }
@@ -213,8 +290,8 @@ function stage12(b) {
   b.querySelectorAll('tbody tr').forEach((tr) => (tr.onclick = () => editEntity(tr.dataset.c, tr.dataset.id, {}, { fields: ['owner', 'execTeam', 'followUp', 'approver', 'resHuman', 'resMaterial', 'resTech'], title: 'المسؤوليات والموارد' })));
 }
 
-/* ---------- المرحلة 13 ---------- */
-function stage13(b) {
+/* ---------- مرحلة المراجعة والاعتماد ---------- */
+function stageReview(b) {
   const ps = planStatus(); const plan = setting('plan'); const exArr = plan.exceptions || []; const ex = Object.fromEntries((Array.isArray(exArr) ? exArr : []).map((e) => [e.key, e]));
   const issues = reviewIssues(); const open = issues.filter((i) => !ex[i.key]); const errs = open.filter((i) => i.sev === 'err'); const warns = open.filter((i) => i.sev === 'warn');
   const excepted = issues.filter((i) => ex[i.key]);
@@ -228,6 +305,7 @@ function stage13(b) {
     <div class="stat c3"><div><span class="lbl">استثناءات موثقة</span><b class="val">${excepted.length}</b></div></div>
     <div class="stat c2"><div><span class="lbl">حالة الخطة</span><b class="val sm">${badge(derivedPlanStatus(), PLAN_STATUS)}</b></div></div></div>
   <section class="panel approve-box">${approveBox(ps, errs, plan)}</section>
+  ${planSummary()}
   <section class="panel"><h3>${ic('review')} تقرير الفحص الآلي للترابط والاكتمال</h3>
    ${!issues.length ? `<div class="note ok">${ic('check')} لم يُكتشف أي نقص: جميع العناصر مترابطة ومكتملة.</div>` : ''}
    ${errs.length ? `<h4 class="err-h">نواقص (${errs.length})</h4><ul class="issues">${errs.map(row).join('')}</ul>` : ''}
@@ -236,18 +314,39 @@ function stage13(b) {
   <section class="panel"><h3>${ic('history')} سجل اعتماد الخطة وإصداراتها</h3>${versions.length ? `<ul class="list">${versions.map((v) => `<li><span><b>الإصدار ${v.n}</b> — ${esc(v.note || '')}</span><small>${esc(v.byName)} · ${fmtDate(v.at)}</small></li>`).join('')}</ul>` : empty('لا توجد إصدارات معتمدة بعد')}
    ${(plan.history || []).length ? `<details class="sub"><summary>سجل قرارات الخطة</summary><ul class="list">${[...plan.history].reverse().map((h) => `<li><span>${esc(h.action)}${h.note ? ' — ' + esc(h.note) : ''}</span><small>${esc(h.by)} · ${fmtDate(h.at)}</small></li>`).join('')}</ul></details>` : ''}</section>`;
   b.querySelectorAll('[data-fix]').forEach((x) => (x.onclick = () => { const [c, id] = x.dataset.fix.split('|'); editEntity(c, id); }));
+  b.querySelectorAll('[data-ed]').forEach((x) => (x.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const [c, id] = x.dataset.ed.split('|'); editEntity(c, id); }));
   b.querySelectorAll('[data-ex]').forEach((x) => (x.onclick = async () => { const r = await askText('توثيق سبب الاستثناء', 'سبب استثناء هذه الملاحظة من شروط الاعتماد'); if (!r) return; await S.backend.set('settings/plan', { exceptions: [...Object.values(ex), { key: x.dataset.ex, reason: r, by: S.me.name, at: nowISO() }] }); audit('توثيق استثناء', 'settings', 'plan', r); }));
   b.querySelectorAll('[data-unex]').forEach((x) => (x.onclick = async () => { await S.backend.set('settings/plan', { exceptions: Object.values(ex).filter((e) => e.key !== x.dataset.unex) }); audit('إلغاء استثناء', 'settings', 'plan', x.dataset.unex); }));
   wireApprove(b, errs);
 }
+// ملخص مترابط للخطة: من التشخيص حتى الجدول الزمني، مع حالة كل مرحلة والانتقال إليها
+function planSummary() {
+  const sch = setting('school');
+  const rows = [['diag', 'نتائج التشخيص', `${col('domains').length} مجال · ${col('domains').filter((d) => d.rating).length} مُقيَّم`],
+    ['swot', 'تحليل SWOT', Object.entries(SWOT_T).map(([k, v]) => `${v.t}: ${col('swot').filter((x) => x.type === k).length}`).join(' · ')],
+    ['gaps', 'الفجوات', `${col('gaps').length} فجوة`], ['prio', 'الأولويات', `${col('priorities').length} أولوية · ${col('priorities').filter((p) => p.decision === 'معتمدة').length} معتمدة`],
+    ['sgoals', 'الأهداف الاستراتيجية', `${col('sgoals').length} هدف`], ['ogoals', 'الأهداف التشغيلية', `${col('ogoals').length} هدف`], ['init', 'المبادرات', `${col('initiatives').length} مبادرة`],
+    ['acts', 'الأنشطة', `${col('activities').length} نشاط`], ['kpis', 'مؤشرات الأداء', `${col('kpis').length} مؤشر`],
+    ['resp', 'المسؤوليات', `${[...col('sgoals'), ...col('ogoals'), ...col('initiatives'), ...col('activities')].filter((d) => d.owner).length} عنصر محدد المسؤول`],
+    ['time', 'الجدول الزمني', `${[...col('initiatives'), ...col('activities')].filter((d) => d.start && d.end).length} عنصر محدد التواريخ`]].sort((a, b) => stageNo(a[0]) - stageNo(b[0]));
+  const own = (d) => (d.owner ? `<small class="own">${ic('users')} ${esc(refLabel(d.owner))}</small>` : '<small class="miss">بلا مسؤول</small>');
+  const dates = (d) => (d.start ? `<small>${fmtShort(d.start)} ← ${fmtShort(d.end)}</small>` : '<small class="miss">بلا تواريخ</small>');
+  const kp = (f, id) => col('kpis').filter((k) => k[f] === id).map((k) => `<span class="badge b-amber">${ic('kpi')} ${esc(k.code || '')} ${esc(k.name)}${k.target !== undefined && k.target !== '' ? ` · ${fmtNum(k.target)} ${esc(k.unit || '')}` : ''}</span>`).join('');
+  const node = (c, d, inner) => `<li><a href="#" class="tn" data-ed="${c}|${d.id}"><code>${esc(d.code || '')}</code> ${esc(entTitle(c, d))}</a> ${own(d)} ${['initiatives', 'activities', 'ogoals'].includes(c) ? dates(d) : ''} ${kp({ sgoals: 'sgoalId', ogoals: 'ogoalId', initiatives: 'initiativeId', activities: 'activityId' }[c], d.id)}${inner || ''}</li>`;
+  const tree = sortBy(col('sgoals')).map((g) => node('sgoals', g, `<ul>${sortBy(col('ogoals').filter((o) => o.sgoalId === g.id)).map((o) => node('ogoals', o, `<ul>${sortBy(col('initiatives').filter((i) => i.ogoalId === o.id)).map((i) => node('initiatives', i, `<ul>${sortBy(col('activities').filter((a) => a.initiativeId === i.id)).map((a) => node('activities', a)).join('')}</ul>`)).join('')}</ul>`)).join('')}</ul>`)).join('');
+  return `<section class="panel"><h3>${ic('reports')} ملخص الخطة المترابط</h3>
+    <div class="tbl-wrap"><table class="tbl sumtbl"><thead><tr><th>المرحلة</th><th>المحتوى</th><th>الحالة</th><th></th></tr></thead><tbody>
+    ${rows.map(([k, t, v]) => { const n = stageNo(k), st = stageState(n); return `<tr><td><b>${n}. ${t}</b></td><td>${v}</td><td>${st.st === 'done' ? chip('مكتملة', 'green') : st.st === 'partial' ? chip('تحتاج استكمال', 'amber') : chip('لم تبدأ', 'gray')}</td><td><a class="btn sm" href="#/build/${n}">${ic('left')} فتح</a></td></tr>`; }).join('')}</tbody></table></div>
+    <details class="sub" ${col('sgoals').length && col('sgoals').length <= 6 ? 'open' : ''}><summary>${ic('ogoals')} شجرة الترابط: هدف استراتيجي ← تشغيلي ← مبادرة ← نشاط ← مؤشر</summary>${tree ? `<ul class="ptree">${tree}</ul>` : empty('لا توجد أهداف بعد')}</details></section>`;
+}
 function approveBox(ps, errs, plan) {
   if (ps === 'approved') return `<div class="note ok">${ic('shield')} <b>الخطة معتمدة</b> — اعتمدها ${esc(plan.approvedBy || '')} بتاريخ ${fmtDate(plan.approvedAt)} (الإصدار ${plan.version || 1}). أصبحت أقسام التنفيذ والمتابعة مفعلة.</div>${isP() ? `<button class="btn" id="revise">${ic('edit')} فتح تعديل الخطة (دورة تعديل جديدة)</button>` : ''}`;
-  const can13 = can('editPlan') || isP();
+  const canRev = can('editPlan') || isP();
   let h = `<h3>${ic('approve')} المراجعة والاعتماد</h3>`;
   if (ps === 'review') h += `<div class="note warn">${ic('clock')} الخطة جاهزة للمراجعة منذ ${fmtDate(plan.submittedAt)} — أرسلها ${esc(plan.submittedBy || '')}.</div>`;
   if (ps === 'revision') h += `<div class="note warn">${ic('edit')} الخطة في دورة تعديل بعد اعتماد الإصدار ${plan.version || 1}. أعد اعتمادها بعد إنهاء التعديلات.</div>`;
   h += `<div class="btns">`;
-  if (can13 && ps !== 'review') h += `<button class="btn" id="toReview" ${errs.length ? 'disabled' : ''}>${ic('send')} إرسال الخطة للمراجعة</button>`;
+  if (canRev && ps !== 'review') h += `<button class="btn" id="toReview" ${errs.length ? 'disabled' : ''}>${ic('send')} إرسال الخطة للمراجعة</button>`;
   if (isP()) h += `<button class="btn primary" id="approvePlan" ${errs.length ? 'disabled' : ''}>${ic('shield')} اعتماد الخطة وتثبيت نسختها</button>`;
   if (isP() && ps === 'review') h += `<button class="btn" id="backBuild">${ic('undo')} إعادتها للإعداد مع ملاحظات</button>`;
   h += `</div>`;
@@ -278,4 +377,4 @@ export async function approvePlan(note) {
   audit('اعتماد', 'settings', 'plan', `اعتماد الخطة التشغيلية — الإصدار ${n}`);
 }
 
-const STAGE_FN = { 1: stage1, 2: stage2, 3: stage3, 4: stage4, 5: stage5, 6: stage6, 7: stage7, 8: stage8, 9: stage9, 10: stage10, 11: stage11, 12: stage12, 13: stage13 };
+const STAGE_FN = { school: stage1, diag: stage2, swot: stage3, gaps: stage4, prio: stage5, sgoals: stage6, ogoals: stage7, init: stage8, acts: stage9, kpis: stage10, time: stage11, resp: stage12, review: stageReview };

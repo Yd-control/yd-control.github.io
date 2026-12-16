@@ -151,7 +151,7 @@ export const ENT = {
     { k: 'sgoalId', l: 'الهدف الاستراتيجي', type: 'ref', col: 'sgoals', req: true },
     { k: 'desc', l: 'وصف الهدف', type: 'textarea', req: true },
     { k: 'result', l: 'النتيجة القابلة للقياس', type: 'textarea', req: true },
-    { k: 'indicator', l: 'مؤشر الأداء (وصف مختصر)', type: 'text', hint: 'تُبنى المؤشرات التفصيلية في المرحلة 10 وتُربط بهذا الهدف' },
+    { k: 'indicator', l: 'مؤشر الأداء (وصف مختصر)', type: 'text', hint: 'تُبنى المؤشرات التفصيلية في مرحلة «مؤشرات الأداء» وتُربط بهذا الهدف' },
     { k: 'target', l: 'المستهدف', type: 'text', req: true, ph: 'مثال: 80%' },
     { k: 'start', l: 'بداية الفترة', type: 'date', req: true },
     { k: 'end', l: 'نهاية الفترة', type: 'date', req: true },
@@ -280,18 +280,39 @@ export const PLAN_COLS = ['teams', 'domains', 'swot', 'gaps', 'priorities', 'sgo
 export const OPS_COLS = ['events', 'tasks', 'requests', 'evidence', 'correspondence', 'improvements', 'criteria', 'tprogress'];
 export const STRUCT_COLS = ['domains', 'swot', 'gaps', 'priorities', 'sgoals', 'ogoals']; // مقفلة بعد الاعتماد إلا للمدير
 
+// المصدر الوحيد لمراحل معالج بناء الخطة: العدد والترقيم والعناوين تُستخرج من هنا في كل مكان
+// k: مفتاح ثابت للمرحلة، needs: المراحل التي يجب أن تحتوي بيانات قبل البدء بها
 export const STAGES = [
-  { n: 1, t: 'تعريف المدرسة', ic: 'school', d: 'البيانات الأساسية والقيادة والفرق والموارد' },
-  { n: 2, t: 'تشخيص واقع المدرسة', ic: 'diag', d: 'تقييم الواقع في مجالات قابلة للتعديل' },
-  { n: 3, t: 'تحليل SWOT', ic: 'swot', d: 'القوة والضعف والفرص والتهديدات' },
-  { n: 4, t: 'الفجوات والاحتياجات', ic: 'gap', d: 'من الوضع الحالي إلى الوضع المستهدف' },
-  { n: 5, t: 'الأولويات الاستراتيجية', ic: 'prio', d: 'ترتيب الأولويات حسب الأثر والأهمية' },
-  { n: 6, t: 'الأهداف الاستراتيجية', ic: 'goals', d: 'أهداف مرتبطة بالأولويات والفجوات' },
-  { n: 7, t: 'الأهداف التشغيلية', ic: 'ogoals', d: 'منبثقة من الأهداف الاستراتيجية' },
-  { n: 8, t: 'المبادرات', ic: 'init', d: 'مبادرات مرتبطة بالأهداف التشغيلية' },
-  { n: 9, t: 'الأنشطة والإجراءات', ic: 'act', d: 'تقسيم المبادرات إلى أنشطة تنفيذية' },
-  { n: 10, t: 'مؤشرات الأداء', ic: 'kpi', d: 'مؤشرات تصاعدية وتنازلية قابلة للقياس' },
-  { n: 11, t: 'الجدول الزمني', ic: 'cal', d: 'تقويم تنفيذي شهري وفصلي وسنوي' },
-  { n: 12, t: 'المسؤوليات والموارد', ic: 'resp', d: 'مصفوفة المسؤوليات والموارد' },
-  { n: 13, t: 'المراجعة والاعتماد', ic: 'review', d: 'فحص آلي للترابط ثم الاعتماد' },
+  { k: 'school', t: 'تعريف المدرسة', ic: 'school', d: 'البيانات الأساسية والقيادة والفرق والموارد', needs: [] },
+  { k: 'diag', t: 'تشخيص واقع المدرسة', ic: 'diag', d: 'تقييم الواقع في مجالات قابلة للتعديل', needs: [] },
+  { k: 'swot', t: 'تحليل SWOT', ic: 'swot', d: 'القوة والضعف والفرص والتهديدات', needs: ['diag'] },
+  { k: 'gaps', t: 'الفجوات والاحتياجات', ic: 'gap', d: 'من الوضع الحالي إلى الوضع المستهدف', needs: ['swot'] },
+  { k: 'prio', t: 'الأولويات الاستراتيجية', ic: 'prio', d: 'ترتيب الأولويات حسب الأثر والأهمية', needs: ['gaps'] },
+  { k: 'sgoals', t: 'الأهداف الاستراتيجية', ic: 'goals', d: 'أهداف مرتبطة بالأولويات والفجوات', needs: ['prio'] },
+  { k: 'ogoals', t: 'الأهداف التشغيلية', ic: 'ogoals', d: 'منبثقة من الأهداف الاستراتيجية', needs: ['sgoals'] },
+  { k: 'init', t: 'المبادرات', ic: 'init', d: 'مبادرات مرتبطة بالأهداف التشغيلية', needs: ['ogoals'] },
+  { k: 'acts', t: 'الأنشطة والإجراءات', ic: 'act', d: 'تقسيم المبادرات إلى أنشطة تنفيذية', needs: ['init'] },
+  { k: 'kpis', t: 'مؤشرات الأداء', ic: 'kpi', d: 'مؤشرات تصاعدية وتنازلية قابلة للقياس', needs: ['ogoals'] },
+  { k: 'time', t: 'الجدول الزمني', ic: 'cal', d: 'تقويم تنفيذي شهري وفصلي وسنوي', needs: ['init'] },
+  { k: 'resp', t: 'المسؤوليات والموارد', ic: 'resp', d: 'مصفوفة المسؤوليات والموارد', needs: ['sgoals'] },
+  { k: 'review', t: 'المراجعة والاعتماد', ic: 'review', d: 'فحص آلي للترابط ثم الاعتماد', needs: [] },
+].map((s, i) => ({ ...s, n: i + 1 }));
+export const STAGE_COUNT = STAGES.length;
+export const stageNo = (k) => (STAGES.find((s) => s.k === k) || {}).n || 0;
+export const stageByNo = (n) => STAGES[n - 1] || null;
+
+// روابط التبعية بين عناصر الخطة: [المجموعة التابعة، حقل الربط، المجموعة الأم، ربط متعدد؟]
+export const DEPS = [
+  ['swot', 'domainId', 'domains'], ['gaps', 'domainId', 'domains'], ['gaps', 'swotIds', 'swot', true],
+  ['priorities', 'gapIds', 'gaps', true], ['sgoals', 'gapIds', 'gaps', true], ['sgoals', 'priorityIds', 'priorities', true],
+  ['ogoals', 'sgoalId', 'sgoals'], ['kpis', 'sgoalId', 'sgoals'], ['initiatives', 'ogoalId', 'ogoals'], ['kpis', 'ogoalId', 'ogoals'],
+  ['activities', 'initiativeId', 'initiatives'], ['kpis', 'initiativeId', 'initiatives'], ['kpis', 'activityId', 'activities'],
 ];
+// الحقول الجوهرية التي يُعد تعديلها تغييراً قد يؤثر في العناصر التابعة
+export const CHANGE_KEYS = {
+  domains: ['name', 'current', 'rating', 'strengths', 'improvements'], swot: ['text', 'type', 'domainId'], gaps: ['gap', 'current', 'target', 'domainId'],
+  priorities: ['title', 'gapIds', 'decision'], sgoals: ['text', 'criterion', 'outcome', 'gapIds', 'priorityIds'], ogoals: ['desc', 'result', 'target', 'start', 'end', 'sgoalId'],
+  initiatives: ['name', 'desc', 'start', 'end', 'ogoalId'], activities: ['name', 'start', 'end', 'initiativeId'],
+};
+// المرحلة التي يُدار فيها كل نوع من العناصر
+export const COL_STAGE = { teams: 'school', domains: 'diag', swot: 'swot', gaps: 'gaps', priorities: 'prio', sgoals: 'sgoals', ogoals: 'ogoals', initiatives: 'init', activities: 'acts', kpis: 'kpis', events: 'time' };
