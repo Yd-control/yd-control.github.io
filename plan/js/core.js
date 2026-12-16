@@ -1,6 +1,6 @@
 // الحالة العامة، الكتابة مع سجل التدقيق، الملفات، أدوات الواجهة، النماذج
-import { ENT, ROLES, ROLE_PERMS, PERMS, STATUS, PLAN_COLS, OPS_COLS, STRUCT_COLS, DEPS, CHANGE_KEYS, COL_STAGE, stageNo } from './schema.js?v=13';
-import { ic } from './icons.js?v=13';
+import { ENT, ROLES, ROLE_PERMS, PERMS, STATUS, PLAN_COLS, OPS_COLS, STRUCT_COLS, DEPS, CHANGE_KEYS, COL_STAGE, stageNo } from './schema.js?v=14';
+import { ic } from './icons.js?v=14';
 
 export const S = { backend: null, user: null, me: null, c: {}, ready: false, listeners: new Set(), unsubs: [] };
 export const ALL_COLS = [...PLAN_COLS, ...OPS_COLS, 'users', 'settings', 'versions', 'audit', 'trash'];
@@ -340,7 +340,7 @@ export function editEntity(c, id, preset = {}, { onSaved, fields: onlyFields, ti
   if (!existing && def.code && !d.code) d.code = nextCode(c, d);
   const editable = canEdit(c, existing || d);
   const fields = onlyFields ? def.fields.filter((f) => onlyFields.includes(f.k)) : def.fields;
-  const main = fields.filter((f) => f.grp !== 'resp'); const resp = fields.filter((f) => f.grp === 'resp');
+  const main = onlyFields ? fields : fields.filter((f) => f.grp !== 'resp'); const resp = onlyFields ? [] : fields.filter((f) => f.grp === 'resp');
   const body = document.createElement('div');
   const links = existing ? linksHTML(c, existing) : '';
   const stale = existing ? staleLinks().filter((x) => x.c === c && x.d.id === id) : [];

@@ -1,14 +1,14 @@
 // الإقلاع، الدخول، الهيكل، الموجّه، لوحة القيادة
-import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=13';
-import { trackBackend } from './core.js?v=13';
-import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=13';
-import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=13';
-import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=13';
-import { firstOpen } from './build.js?v=13';
-import { VIEWS } from './views.js?v=13';
-import { MARK } from './mark.js?v=13';
-import { initFx, soundOn, setSound, sound } from './fx.js?v=13';
-import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=13';
+import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=14';
+import { trackBackend } from './core.js?v=14';
+import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=14';
+import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=14';
+import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=14';
+import { firstOpen } from './build.js?v=14';
+import { VIEWS } from './views.js?v=14';
+import { MARK } from './mark.js?v=14';
+import { initFx, soundOn, setSound, sound } from './fx.js?v=14';
+import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=14';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
