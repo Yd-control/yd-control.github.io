@@ -1,10 +1,10 @@
 // التنفيذ والمتابعة: الأهداف، المبادرات، الأنشطة والمهام، الاعتماد، المؤشرات، الأدلة، الرزنامة، غرفة العمليات، التحسين، المراسلات
-import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, isMine, entTitle, refLabel, fmtDate, fmtShort, fmtDT, fmtNum, nowISO, todayStr, audit, putFile, openFile, deleteFile, planStatus, teamOf, people, MAX_FILE } from './core.js?v=19';
-import { ENT, STATUS, KPI_STATUS, CORR_STATUS, IMP_STATUS, TASK_STATUS, EVIDENCE_KIND, TERMS, PLAN_STATUS } from './schema.js?v=19';
-import { actProgress, initProgress, ogProgress, sgProgress, isOverdue, kpiEval, readings, alerts } from './calc.js?v=19';
-import { renderCalendar } from './calendar.js?v=19';
-import { delEntity } from './build.js?v=19';
-import { openAssistant } from './assistant.js?v=19';
+import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, isMine, entTitle, refLabel, fmtDate, fmtShort, fmtDT, fmtNum, nowISO, todayStr, audit, putFile, openFile, deleteFile, planStatus, teamOf, people, MAX_FILE } from './core.js?v=20';
+import { ENT, STATUS, KPI_STATUS, CORR_STATUS, IMP_STATUS, TASK_STATUS, EVIDENCE_KIND, TERMS, PLAN_STATUS } from './schema.js?v=20';
+import { actProgress, initProgress, ogProgress, sgProgress, isOverdue, kpiEval, readings, alerts } from './calc.js?v=20';
+import { renderCalendar } from './calendar.js?v=20';
+import { delEntity } from './build.js?v=20';
+import { openAssistant } from './assistant.js?v=20';
 
 const approved = () => ['approved', 'revision'].includes(planStatus());
 const lockedGate = (main, t) => { main.innerHTML = `<section class="hero slim"><div><h1>${t}</h1></div></section><div class="gate">${ic('lock')}<h2>يُفعّل هذا القسم بعد اعتماد الخطة التشغيلية</h2><p>أكمل مراحل بناء الخطة ثم اعتمدها من المرحلة 13.</p><a class="btn primary" href="#/build">${ic('build')} معالج بناء الخطة</a></div>`; };
