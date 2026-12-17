@@ -1,15 +1,15 @@
 // الإقلاع، الدخول، الهيكل، الموجّه، لوحة القيادة
-import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=21';
-import { trackBackend } from './core.js?v=21';
-import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=21';
-import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=21';
-import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=21';
-import { firstOpen } from './build.js?v=21';
-import { VIEWS } from './views.js?v=21';
-import { MARK } from './mark.js?v=21';
-import { LOOK_BG, LOOK_BTN } from './look.js?v=21';
-import { initFx, soundOn, setSound, sound, musicOn, setMusic, musicVol, setMusicVol, musicPlaying } from './fx.js?v=21';
-import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=21';
+import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=22';
+import { trackBackend } from './core.js?v=22';
+import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=22';
+import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=22';
+import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=22';
+import { firstOpen } from './build.js?v=22';
+import { VIEWS } from './views.js?v=22';
+import { MARK } from './mark.js?v=22';
+import { LOOK_BG, LOOK_BTN } from './look.js?v=22';
+import { initFx, soundOn, setSound, sound, musicOn, setMusic, musicVol, setMusicVol, musicPlaying } from './fx.js?v=22';
+import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=22';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -267,25 +267,28 @@ function route() {
   const main = $('#main'); main.dataset.view = r.view;
   const fn = r.view === 'home' ? dashboard : VIEWS[r.view];
   try { fn(main, r); } catch (e) { console.error(e); main.innerHTML = `<div class="note err">${ic('alert')} حدث خطأ أثناء عرض الصفحة: ${esc(e.message)}</div>`; }
-  window.scrollTo({ top: 0 });
+  scroller().scrollTo({ top: 0 });
 }
 function softRender() {
   const main = $('#main'); if (!main) return;
   if (!main.dataset.view || curRoute !== location.hash) return route();
   const a = document.activeElement;
   if (a && main.contains(a) && a.matches('input,textarea,select')) { main.dataset.dirty = '1'; a.addEventListener('blur', () => { if (main.dataset.dirty) { delete main.dataset.dirty; softRender(); } }, { once: true }); return; }
-  const y = window.scrollY; const r = parseHash(); const fn = r.view === 'home' ? dashboard : VIEWS[r.view];
+  const y = scrollY_(); const r = parseHash(); const fn = r.view === 'home' ? dashboard : VIEWS[r.view];
   const open = new Set([...main.querySelectorAll('details[open]>summary')].map((x) => x.textContent.replace(/\d+/g, '').trim()));
   const scrolls = [...main.querySelectorAll('.multi,.tbl-wrap,.stepper,.rep-list,.chips-bar')].map((x) => [x.scrollTop, x.scrollLeft]);
   try { fn(main, r); } catch (e) { console.error(e); }
   main.querySelectorAll('.multi,.tbl-wrap,.stepper,.rep-list,.chips-bar').forEach((x, i) => { if (scrolls[i]) { x.scrollTop = scrolls[i][0]; x.scrollLeft = scrolls[i][1]; } });
   main.querySelectorAll('details>summary').forEach((x) => { if (open.has(x.textContent.replace(/\d+/g, '').trim())) x.parentElement.open = true; });
-  window.scrollTo({ top: y });
+  scroller().scrollTo({ top: y });
 }
 export const go = (h) => { location.hash = h; };
 export const rerender = () => softRender();
 window.__route = route;
 
+// حاوية التمرير: على الحاسوب تتمرر الصفحة داخل main (حتى يكون شريطها بجانب الصفحة)، وعلى الجوال تتمرر النافذة
+const scroller = () => { const m = document.querySelector('main'); return m && getComputedStyle(m).overflowY === 'auto' ? m : window; };
+const scrollY_ = () => { const s = scroller(); return s === window ? window.scrollY : s.scrollTop; };
 /* ---------- لوحة القيادة ---------- */
 const LIFE = [{ t: 'قيد الإعداد' }, { t: 'جاهزة للمراجعة' }, { t: 'معتمدة' }, { t: 'قيد التنفيذ' }, { t: 'مكتملة' }];
 function lifeStatus(ps, acts) {
@@ -379,7 +382,7 @@ function kpiBar(kc) {
 // إعادة العرض عند اكتمال التحميل
 on(() => { if (S.ready && $('#main') && !$('#main').dataset.view) route(); });
 // التحديث التلقائي: إذا رُفعت نسخة أحدث، يُعاد تحميل التطبيق بها مرة واحدة متجاوزاً ذاكرة التخزين المؤقت
-export const APP_VERSION = '21';
+export const APP_VERSION = '22';
 async function checkUpdate() {
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;

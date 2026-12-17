@@ -796,3 +796,16 @@ html[data-btn=teal]{--fld-bg:color-mix(in srgb,#C6EEEA 38%,#FFFFFF);--fld-rim:li
 html[data-btn=orange]{--fld-bg:color-mix(in srgb,#FBDCC2 38%,#FFFFFF);--fld-rim:linear-gradient(155deg,color-mix(in srgb,#F97316 35%,#FFFFFF) 0%,color-mix(in srgb,#F97316 60%,#C9D0D8) 45%,color-mix(in srgb,#F97316 30%,#F6F8FA) 60%,color-mix(in srgb,#F97316 70%,#AEB7C1) 100%)}html[data-btn=orange][data-theme=dark]{--fld-bg:color-mix(in srgb,#4D2E1C 75%,#101816);--fld-rim:linear-gradient(155deg,color-mix(in srgb,#F97316 75%,#9AA4AE) 0%,color-mix(in srgb,#F97316 45%,#2C3634) 45%,color-mix(in srgb,#F97316 70%,#C3CBD3) 60%,color-mix(in srgb,#F97316 50%,#3A4543) 100%)}
 html[data-btn=silver]{--fld-bg:color-mix(in srgb,#E3E7EC 38%,#FFFFFF);--fld-rim:linear-gradient(155deg,color-mix(in srgb,#94A3B8 35%,#FFFFFF) 0%,color-mix(in srgb,#94A3B8 60%,#C9D0D8) 45%,color-mix(in srgb,#94A3B8 30%,#F6F8FA) 60%,color-mix(in srgb,#94A3B8 70%,#AEB7C1) 100%)}html[data-btn=silver][data-theme=dark]{--fld-bg:color-mix(in srgb,#343D47 75%,#101816);--fld-rim:linear-gradient(155deg,color-mix(in srgb,#94A3B8 75%,#9AA4AE) 0%,color-mix(in srgb,#94A3B8 45%,#2C3634) 45%,color-mix(in srgb,#94A3B8 70%,#C3CBD3) 60%,color-mix(in srgb,#94A3B8 50%,#3A4543) 100%)}
 .fixed-list .fx{background:color-mix(in srgb,var(--fld-acc) 16%,var(--surf));color:var(--fld-t)}.fld input::placeholder,.fld textarea::placeholder{color:color-mix(in srgb,var(--fld-t) 45%,var(--mut))}
+/* الحاسوب: شريط تمرير القائمة على الحافة الخارجية، وشريط تمرير الصفحة بين القائمة والصفحة */
+@media (min-width:901px){
+  html,body{height:100%;overflow:hidden}
+  .layout{height:calc(100vh - var(--toph,66px));min-height:0;overflow:hidden}
+  .side{position:relative;top:0;height:100%;direction:ltr}
+  .side>*{direction:rtl}
+  main{height:100%;overflow-y:auto;overflow-x:hidden;direction:ltr;max-width:none;scroll-behavior:auto}
+  main>*{direction:rtl;max-width:1400px;margin-inline-end:auto}
+  .stepper-wrap{top:14px}
+  .rep-list{top:14px}.rep-bar{top:0}
+}
+@media print{html,body{height:auto!important;overflow:visible!important}.layout{height:auto!important;overflow:visible!important}main{height:auto!important;overflow:visible!important;direction:rtl}}
+@media (min-width:901px){.stepper-wrap{align-self:start;max-height:calc(100vh - var(--toph,66px) - 28px);overflow-y:auto}}
