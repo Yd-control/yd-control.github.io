@@ -1,6 +1,6 @@
 // الحسابات: التقدم، المؤشرات، اكتمال المراحل، الفحص الآلي، التنبيهات، التقويم
-import { col, byId, setting, fmtShort, todayStr, daysBetween, norm, entTitle, S, isMine, planStatus, fmtNum, staleLinks } from './core.js?v=22';
-import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEPS, CHANGE_KEYS, COL_STAGE } from './schema.js?v=22';
+import { col, byId, setting, fmtShort, todayStr, daysBetween, norm, entTitle, S, isMine, planStatus, fmtNum, staleLinks } from './core.js?v=23';
+import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEPS, CHANGE_KEYS, COL_STAGE } from './schema.js?v=23';
 
 /* ---------- التقدم ---------- */
 export function actProgress(a) {

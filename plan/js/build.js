@@ -1,9 +1,9 @@
 // معالج بناء الخطة التشغيلية — عدد المراحل وترتيبها وعناوينها من STAGES في schema.js فقط
-import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm, waitSaves } from './core.js?v=22';
-import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js?v=22';
-import { stageState, stageLock, buildProgress, derivedPlanStatus, reviewIssues, kpiEval, overallProgress } from './calc.js?v=22';
-import { renderCalendar } from './calendar.js?v=22';
-import { openAssistant } from './assistant.js?v=22';
+import { S, col, byId, setting, esc, nl2br, ic, toast, modal, confirmDlg, askText, badge, chip, empty, sortBy, save, remove, editEntity, canEdit, can, isP, entTitle, fieldText, refLabel, fmtDate, fmtShort, fmtNum, nowISO, audit, debounce, planStatus, rerender, fieldHTML, readForm, wireForm, waitSaves } from './core.js?v=23';
+import { ENT, STAGES, STAGE_COUNT, stageNo, stageByNo, DEFAULT_DOMAINS, SWOT_T, STATUS, PLAN_STATUS, RATING, KPI_STATUS, SCHOOL, PLAN_COLS } from './schema.js?v=23';
+import { stageState, stageLock, buildProgress, derivedPlanStatus, reviewIssues, kpiEval, overallProgress } from './calc.js?v=23';
+import { renderCalendar } from './calendar.js?v=23';
+import { openAssistant } from './assistant.js?v=23';
 
 const flushers = new Set(); // حفظ مؤجل (مثل نموذج تعريف المدرسة) يُنفَّذ قبل مغادرة المرحلة
 const canBuild = () => (can('editPlan') && !['review', 'approved'].includes(planStatus())) || isP();

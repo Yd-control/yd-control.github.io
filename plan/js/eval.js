@@ -1,7 +1,7 @@
 // تقييم المعلم (0–5) حسب التزامه بما يُطلب منه وتنفيذ الجانب المكلف به في الخطة ورفعه للأدلة
-import { S, col, byId, setting, esc, ic, toast, empty, chip, isP, can, people, roleName, todayStr, fmtNum, fmtShort, nowISO, audit, modal, confirmDlg } from './core.js?v=22';
-import { actProgress, readings } from './calc.js?v=22';
-import { criteriaScore, critFor, criteriaTab, requestsTab, importTab, isReviewer } from './path.js?v=22';
+import { S, col, byId, setting, esc, ic, toast, empty, chip, isP, can, people, roleName, todayStr, fmtNum, fmtShort, nowISO, audit, modal, confirmDlg } from './core.js?v=23';
+import { actProgress, readings } from './calc.js?v=23';
+import { criteriaScore, critFor, criteriaTab, requestsTab, importTab, isReviewer } from './path.js?v=23';
 
 export const BANDS = [
   { min: 0, max: 1.49, t: 'غير مقبول', c: '#C8102E' },

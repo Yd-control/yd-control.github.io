@@ -1,15 +1,15 @@
 // الإقلاع، الدخول، الهيكل، الموجّه، لوحة القيادة
-import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=22';
-import { trackBackend } from './core.js?v=22';
-import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=22';
-import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=22';
-import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=22';
-import { firstOpen } from './build.js?v=22';
-import { VIEWS } from './views.js?v=22';
-import { MARK } from './mark.js?v=22';
-import { LOOK_BG, LOOK_BTN } from './look.js?v=22';
-import { initFx, soundOn, setSound, sound, musicOn, setMusic, musicVol, setMusicVol, musicPlaying } from './fx.js?v=22';
-import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=22';
+import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=23';
+import { trackBackend } from './core.js?v=23';
+import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=23';
+import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=23';
+import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=23';
+import { firstOpen } from './build.js?v=23';
+import { VIEWS } from './views.js?v=23';
+import { MARK } from './mark.js?v=23';
+import { LOOK_BG, LOOK_BTN, LOOK_DK } from './look.js?v=23';
+import { initFx, soundOn, setSound, sound, musicOn, setMusic, musicVol, setMusicVol, musicPlaying } from './fx.js?v=23';
+import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=23';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -19,8 +19,21 @@ const theme = localStorage.getItem('kp_theme') || (matchMedia('(prefers-color-sc
 document.documentElement.dataset.theme = theme;
 // لون الشاشة ولون الأزرار: يُحفظان على هذا الجهاز ويُطبقان فوراً
 const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
-function applyLook() { document.documentElement.dataset.bg = lsGet('kp_bg', 'green'); document.documentElement.dataset.btn = lsGet('kp_btn', 'green'); }
+function applyLook() { const d = document.documentElement.dataset; d.bg = lsGet('kp_bg', 'green'); d.btn = lsGet('kp_btn', 'green'); d.dk = lsGet('kp_dk', 'green'); }
 applyLook();
+// ألوان الوضع الليلي: اختيار أي لون يحوّل التطبيق إلى الوضع الليلي فوراً
+function darkSection() {
+  const sec = document.createElement('section'); sec.className = 'look-sec';
+  const paint = () => {
+    const cur = lsGet('kp_dk', 'green');
+    sec.innerHTML = `<h4>${ic('moon')} ألوان الوضع الليلي <button type="button" class="lnk small" data-reset>استعادة الافتراضي</button></h4><p class="muted small">تُطبق في الوضع الليلي فقط، مع خط فاتح واضح على كل لون.</p>
+      <div class="look-grid">${LOOK_DK.map((x) => `<button type="button" class="look-sw ${x.k === cur ? 'on' : ''}" data-lk="${x.k}"><span class="dk-chip" style="background:linear-gradient(180deg,${x.s},${x.bg})"><b style="color:${x.x}">نص واضح</b><i style="background:${x.p}"></i></span>${x.t}</button>`).join('')}</div>`;
+    const pick = (v) => { try { v ? localStorage.setItem('kp_dk', v) : localStorage.removeItem('kp_dk'); } catch {} applyLook(); if (document.documentElement.dataset.theme !== 'dark') toggleTheme(); paint(); };
+    sec.querySelectorAll('[data-lk]').forEach((b) => (b.onclick = () => pick(b.dataset.lk)));
+    sec.querySelector('[data-reset]').onclick = () => pick(null);
+  };
+  paint(); return sec;
+}
 function lookSection(kind) {
   const isBg = kind === 'bg'; const list = isBg ? LOOK_BG : LOOK_BTN; const key = isBg ? 'kp_bg' : 'kp_btn';
   const dark = document.documentElement.dataset.theme === 'dark';
@@ -52,9 +65,10 @@ function lookPicker(kind) {
   const mobile = matchMedia('(max-width:900px)').matches; const body = document.createElement('div');
   const kinds = mobile ? ['bg', 'btn'] : kind === 'music' ? [] : [kind];
   kinds.forEach((k) => body.appendChild(lookSection(k)));
+  if (mobile || kind === 'bg') body.appendChild(darkSection());
   if (mobile || kind === 'music') body.appendChild(musicSection());
   if (mobile) { const snd = document.createElement('section'); snd.className = 'look-sec'; const paintS = () => { snd.innerHTML = `<h4>${ic(soundOn() ? 'volOn' : 'volOff')} نغمات النقر</h4><button type="button" class="btn ${soundOn() ? 'primary' : ''}" data-snd>${soundOn() ? 'النغمات مفعّلة — اضغط للإيقاف' : 'النغمات متوقفة — اضغط للتشغيل'}</button>`; snd.querySelector('[data-snd]').onclick = () => { setSound(!soundOn()); if (soundOn()) sound('ok'); paintS(); }; }; paintS(); body.appendChild(snd); }
-  modal({ title: mobile ? 'المظهر والصوت' : kind === 'bg' ? 'لون الشاشة' : kind === 'music' ? 'موسيقى الخلفية' : 'لون الأزرار', body, actions: [{ t: 'تم', cls: 'primary' }] });
+  modal({ title: mobile ? 'المظهر والصوت' : kind === 'bg' ? 'لون الشاشة والوضع الليلي' : kind === 'music' ? 'موسيقى الخلفية' : 'لون الأزرار', body, actions: [{ t: 'تم', cls: 'primary' }] });
 }
 function toggleTheme() { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('kp_theme', t); renderThemeBtn(); }
 function renderThemeBtn() { const b = $('#themeBtn'); if (b) b.innerHTML = ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon') + `<span class="hide-sm">${document.documentElement.dataset.theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}</span>`; }
@@ -382,7 +396,7 @@ function kpiBar(kc) {
 // إعادة العرض عند اكتمال التحميل
 on(() => { if (S.ready && $('#main') && !$('#main').dataset.view) route(); });
 // التحديث التلقائي: إذا رُفعت نسخة أحدث، يُعاد تحميل التطبيق بها مرة واحدة متجاوزاً ذاكرة التخزين المؤقت
-export const APP_VERSION = '22';
+export const APP_VERSION = '23';
 async function checkUpdate() {
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
