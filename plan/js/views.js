@@ -1,8 +1,8 @@
 // سجل الصفحات
-import { buildView } from './build.js?v=20';
-import { goalsView, initiativesView, activitiesView, approvalsView, kpisView, evidenceView, calendarView, opsView, improveView, corrView } from './exec.js?v=20';
-import { usersView, auditView, settingsView } from './admin.js?v=20';
-import { reportsView } from './reports.js?v=20';
-import { evalView } from './eval.js?v=20';
-import { pathView } from './path.js?v=20';
+import { buildView } from './build.js?v=21';
+import { goalsView, initiativesView, activitiesView, approvalsView, kpisView, evidenceView, calendarView, opsView, improveView, corrView } from './exec.js?v=21';
+import { usersView, auditView, settingsView } from './admin.js?v=21';
+import { reportsView } from './reports.js?v=21';
+import { evalView } from './eval.js?v=21';
+import { pathView } from './path.js?v=21';
 export const VIEWS = { build: buildView, goals: goalsView, initiatives: initiativesView, activities: activitiesView, approvals: approvalsView, kpis: kpisView, evidence: evidenceView, calendar: calendarView, ops: opsView, improve: improveView, corr: corrView, reports: reportsView, eval: evalView, path: pathView, users: usersView, audit: auditView, settings: settingsView };

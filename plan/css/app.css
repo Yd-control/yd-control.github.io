@@ -441,9 +441,9 @@ b,strong{font-weight:700}
 .seg{box-shadow:var(--hl),0 1px 0 var(--edge)}
 /* عناصر القائمة الجانبية */
 .nav-i{position:relative;transition:background .15s,transform .15s,box-shadow .15s}
-.nav-i:hover{transform:translateX(-2px)}
+.nav-i:hover{transform:translateX(-3px)}
 .nav-i.on{background:linear-gradient(90deg,var(--pri-soft),color-mix(in srgb,var(--pri-soft) 40%,var(--surf)));box-shadow:var(--hl),0 1px 0 var(--edge),0 4px 10px -6px color-mix(in srgb,var(--pri) 45%,transparent)}
-.nav-i.on::before{content:"";position:absolute;inset-inline-start:0;top:22%;bottom:22%;width:4px;border-radius:4px;background:linear-gradient(var(--pri2),var(--pri))}
+.nav-i.on::before{content:"";position:absolute;inset-inline-end:0;top:22%;bottom:22%;width:4px;border-radius:4px;background:linear-gradient(var(--pri2),var(--pri))}
 .nav-i.pressing{transform:scale(.97)}
 .nav-i .cnt,.tabs .cnt{box-shadow:0 2px 5px -1px rgba(200,16,46,.55);animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}

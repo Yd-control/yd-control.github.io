@@ -1,15 +1,15 @@
 // الإقلاع، الدخول، الهيكل، الموجّه، لوحة القيادة
-import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=20';
-import { trackBackend } from './core.js?v=20';
-import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=20';
-import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=20';
-import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=20';
-import { firstOpen } from './build.js?v=20';
-import { VIEWS } from './views.js?v=20';
-import { MARK } from './mark.js?v=20';
-import { LOOK_BG, LOOK_BTN } from './look.js?v=20';
-import { initFx, soundOn, setSound, sound, musicOn, setMusic, musicVol, setMusicVol, musicPlaying } from './fx.js?v=20';
-import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=20';
+import { createBackend, getConfig, isMock, PIN_RE, USER_RE } from './db.js?v=21';
+import { trackBackend } from './core.js?v=21';
+import { S, col, byId, setting, esc, ic, toast, modal, on, subscribeAll, can, isP, roleName, fmtDate, fmtShort, fmtNum, badge, chip, empty, todayStr, audit, nowISO, confirmDlg, sortBy } from './core.js?v=21';
+import { SCHOOL, PLAN_STATUS, STATUS, OFFICIAL_DATES, STAGES, STAGE_COUNT, stageNo, stageByNo } from './schema.js?v=21';
+import { planCompletion, derivedPlanStatus, overallProgress, alerts, isOverdue, kpiEval, buildProgress, stageState } from './calc.js?v=21';
+import { firstOpen } from './build.js?v=21';
+import { VIEWS } from './views.js?v=21';
+import { MARK } from './mark.js?v=21';
+import { LOOK_BG, LOOK_BTN } from './look.js?v=21';
+import { initFx, soundOn, setSound, sound, musicOn, setMusic, musicVol, setMusicVol, musicPlaying } from './fx.js?v=21';
+import { myEvalCard, animateCounters, canSeeEval } from './eval.js?v=21';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -379,7 +379,7 @@ function kpiBar(kc) {
 // إعادة العرض عند اكتمال التحميل
 on(() => { if (S.ready && $('#main') && !$('#main').dataset.view) route(); });
 // التحديث التلقائي: إذا رُفعت نسخة أحدث، يُعاد تحميل التطبيق بها مرة واحدة متجاوزاً ذاكرة التخزين المؤقت
-export const APP_VERSION = '20';
+export const APP_VERSION = '21';
 async function checkUpdate() {
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;

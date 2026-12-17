@@ -1,6 +1,6 @@
 // الحالة العامة، الكتابة مع سجل التدقيق، الملفات، أدوات الواجهة، النماذج
-import { ENT, ROLES, ROLE_PERMS, PERMS, STATUS, PLAN_COLS, OPS_COLS, STRUCT_COLS, DEPS, CHANGE_KEYS, COL_STAGE, stageNo } from './schema.js?v=20';
-import { ic } from './icons.js?v=20';
+import { ENT, ROLES, ROLE_PERMS, PERMS, STATUS, PLAN_COLS, OPS_COLS, STRUCT_COLS, DEPS, CHANGE_KEYS, COL_STAGE, stageNo } from './schema.js?v=21';
+import { ic } from './icons.js?v=21';
 
 export const S = { backend: null, user: null, me: null, c: {}, ready: false, listeners: new Set(), unsubs: [] };
 export const ALL_COLS = [...PLAN_COLS, ...OPS_COLS, 'users', 'settings', 'versions', 'audit', 'trash'];

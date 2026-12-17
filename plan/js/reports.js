@@ -1,10 +1,10 @@
 // مركز التقارير: 14 تقريراً — معاينة وطباعة وPDF وExcel وWord
-import { S, col, byId, setting, esc, nl2br, ic, toast, empty, sortBy, can, refLabel, fmtDate, fmtShort, fmtDT, fmtNum, todayStr, audit, deliver, safeName, entTitle, fieldText } from './core.js?v=20';
-import { SCHOOL, ENT, STATUS, KPI_STATUS, SWOT_T, PLAN_STATUS, TERMS } from './schema.js?v=20';
-import { kpiEval, actProgress, initProgress, ogProgress, sgProgress, isOverdue, readings, planCompletion, derivedPlanStatus, overallProgress } from './calc.js?v=20';
-import { prioScore } from './build.js?v=20';
-import { COLN } from './admin.js?v=20';
-import { evalReportRows, COMPONENTS, weights, BANDS } from './eval.js?v=20';
+import { S, col, byId, setting, esc, nl2br, ic, toast, empty, sortBy, can, refLabel, fmtDate, fmtShort, fmtDT, fmtNum, todayStr, audit, deliver, safeName, entTitle, fieldText } from './core.js?v=21';
+import { SCHOOL, ENT, STATUS, KPI_STATUS, SWOT_T, PLAN_STATUS, TERMS } from './schema.js?v=21';
+import { kpiEval, actProgress, initProgress, ogProgress, sgProgress, isOverdue, readings, planCompletion, derivedPlanStatus, overallProgress } from './calc.js?v=21';
+import { prioScore } from './build.js?v=21';
+import { COLN } from './admin.js?v=21';
+import { evalReportRows, COMPONENTS, weights, BANDS } from './eval.js?v=21';
 
 const CDN = { xlsx: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', docx: 'https://cdn.jsdelivr.net/npm/docx@9.16.2/dist/index.iife.js' };
 const loaded = {};
